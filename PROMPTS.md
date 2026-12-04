@@ -206,6 +206,11 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we built**: Rebuilt [AppShell.jsx](frontend/src/components/AppShell.jsx), [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), and [app.css](frontend/src/styles/app.css) into the Google Drive workspace skeleton while keeping TrustVault's indigo/white/emerald/amber color palette and removing all non-TrustVault Drive items (`Projects`, `Computers`, `Recent`, `Starred`, `Spam`, `Trash`, `Ask Gemini`, right-side app rail). Added the elevated `+ New` dropdown (`New folder`, `Upload file`), unified left sidebar (`My Vault` expandable folder/file tree, `Shared with me`, `Audit Trail`, storage summary), rounded main white card, `× 1 selected` selection action bar, segmented List/Grid toggle, right-click context menu, and bottom breadcrumb bar.
 
+### Prompt 31
+> `"remove shared with me and audit trails from the side navigation bar."`
+
+- **What we built**: Removed the `Shared with me` and `Audit Trail` navigation links from the left `.drive-nav` sidebar in [AppShell.jsx](frontend/src/components/AppShell.jsx), keeping them accessible inside the profile overlay dropdown menu.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

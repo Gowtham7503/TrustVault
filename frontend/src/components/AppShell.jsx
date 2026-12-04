@@ -364,22 +364,6 @@ export default function AppShell({
             </NavLink>
 
             {sidebarTree && <div className="drive-tree-container">{sidebarTree}</div>}
-
-            <NavLink
-              to="/shared"
-              className={({ isActive }) => `drive-nav-item ${isActive ? "active" : ""}`}
-            >
-              <Share2 size={16} />
-              <span>Shared with me</span>
-            </NavLink>
-
-            <NavLink
-              to="/audit"
-              className={({ isActive }) => `drive-nav-item ${isActive ? "active" : ""}`}
-            >
-              <ShieldCheck size={16} />
-              <span>Audit Trail</span>
-            </NavLink>
           </nav>
 
           {sidebarStats && (
