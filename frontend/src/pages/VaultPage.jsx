@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { api, apiUrl } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import AppShell from "../components/AppShell";
 import DocAuditModal from "../components/DocAuditModal";
 import DocumentViewerModal from "../components/DocumentViewerModal";
@@ -140,6 +141,7 @@ function HierarchyTreeBranch({
 export default function VaultPage() {
   const { "*": routePath = "" } = useParams();
   const navigate = useNavigate();
+  const { refreshMe } = useAuth();
 
   const [currentFolderId, setCurrentFolderId] = useState(null);
   const [breadcrumbs, setBreadcrumbs] = useState([{ id: null, name: "My Vault" }]);
@@ -235,12 +237,16 @@ export default function VaultPage() {
         setStats(data.stats);
         setSelectedItem(null);
       } catch (err) {
+        if (err?.status === 401) {
+          await refreshMe();
+          return;
+        }
         setError(err.message);
       } finally {
         setLoading(false);
       }
     },
-    [routePath]
+    [routePath, refreshMe]
   );
 
   useEffect(() => {

@@ -228,6 +228,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   2. Extended [storage_service.py](backend/app/services/storage_service.py) & [auth.py](backend/app/routes/auth.py) so profile avatars also persist in Supabase Storage when configured across Render restarts.
   3. Configured Vercel deployment via both root [vercel.json](vercel.json) and [frontend/vercel.json](frontend/vercel.json) (removing the broken placeholder backend domain rewrite so direct 10 MB uploads to Render aren't capped by Vercel's proxy limit), added [frontend/.env.example](frontend/.env.example), supported both `VITE_API_BASE` and `VITE_API_BASE_URL` in [client.js](frontend/src/api/client.js), and documented Render + Vercel deployment steps in [README.md](README.md).
 
+### Prompt 34
+> *(pasted React Router v7 future flag warnings and `127.0.0.1:5000/api/auth/me` & `/api/folders/vault` 401 UNAUTHORIZED console errors)* `"check this out"`
+
+- **What went wrong & what we fixed**:
+  1. **React Router v7 future flag warnings**: Enabled `future={{ v7_startTransition: true, v7_relativeSplatPath: true }}` on `<BrowserRouter>` in [App.jsx](frontend/src/App.jsx).
+  2. **Local dev cross-site `401 UNAUTHORIZED` cookie mismatch (`localhost:5173` vs `127.0.0.1:5000`)**: Because `frontend/.env` defined `VITE_API_BASE_URL=http://127.0.0.1:5000`, `client.js` bypassed Vite's `/api` proxy and sent requests directly from `http://localhost:5173` to `http://127.0.0.1:5000` (which browsers treat as cross-site and block `SameSite=Lax` session cookies on). Updated [client.js](frontend/src/api/client.js) so Vite dev mode uses the same-origin `/api` proxy when pointing to a local Flask server (`localhost`/`127.0.0.1`), while production Vercel builds use `VITE_API_BASE` / `VITE_API_BASE_URL`.
+  3. **Expired/401 session recovery**: Updated [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) to invoke `refreshMe()` when `/api/folders/vault` returns `401`, redirecting cleanly to `/login` instead of leaving an unauthenticated vault error state.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

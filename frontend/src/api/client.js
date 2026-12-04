@@ -1,8 +1,13 @@
-const API_BASE = (
+const RAW_API_BASE = (
   import.meta.env.VITE_API_BASE ||
   import.meta.env.VITE_API_BASE_URL ||
   ""
 ).replace(/\/$/, "");
+
+// Keep local dev API traffic same-origin via Vite's /api proxy so SameSite=Lax cookies
+// are never blocked between localhost:5173 and 127.0.0.1:5000.
+const isLocalBackend = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(RAW_API_BASE);
+const API_BASE = import.meta.env.DEV && isLocalBackend ? "" : RAW_API_BASE;
 
 export function apiUrl(path) {
   return `${API_BASE}${path}`;
