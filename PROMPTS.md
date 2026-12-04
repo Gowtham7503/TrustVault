@@ -201,6 +201,11 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   3. Redesigned `AppShell.jsx` so the top bar contains only the TrustVault logo (left), a centered search bar (middle), and a profile button with a default Person SVG avatar (right) that opens a profile overlay containing `Upload Photo`, `My Documents`, `Shared With Me`, `Audit Trail`, and `Sign Out`.
 - **Windows file-lock bug caught by test**: `test_profile_avatar_upload_and_removal` failed with `PermissionError: [WinError 32]` when deleting an avatar right after `send_file(path)` in Flask's test client held an open file handle. Fixed `get_avatar()` in [auth.py](backend/app/routes/auth.py) to read avatar bytes inside `with open(path, "rb")` and return a `Response`, releasing the OS handle immediately.
 
+### Prompt 30
+> *(tagged Drive UI skeleton image)* `"i need ui like this remove all the options which are not included in ours and does the same skeleton keep the colors as like now but change the skeleton"`
+
+- **What we built**: Rebuilt [AppShell.jsx](frontend/src/components/AppShell.jsx), [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), and [app.css](frontend/src/styles/app.css) into the Google Drive workspace skeleton while keeping TrustVault's indigo/white/emerald/amber color palette and removing all non-TrustVault Drive items (`Projects`, `Computers`, `Recent`, `Starred`, `Spam`, `Trash`, `Ask Gemini`, right-side app rail). Added the elevated `+ New` dropdown (`New folder`, `Upload file`), unified left sidebar (`My Vault` expandable folder/file tree, `Shared with me`, `Audit Trail`, storage summary), rounded main white card, `× 1 selected` selection action bar, segmented List/Grid toggle, right-click context menu, and bottom breadcrumb bar.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
