@@ -192,6 +192,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we did**: Added path-based folder endpoints (`GET /api/folders/vault` and `GET /api/folders/vault/<path:folder_path>`) in [folders.py](backend/app/routes/folders.py), updated React Router to `/vault/*` in [App.jsx](frontend/src/App.jsx), and wired [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) so opening folder `sample` navigates to `/vault/sample` and requests `/api/folders/vault/sample` (with nested paths like `/vault/sample/sub` and owner-isolated lookup).
 - **Bug caught & fixed**: After switching `fetchHierarchy` to load by `routePath`, seven mutation callbacks (`handleCreateFolder`, `handleRenameFolder`, `handleDeleteFolder`, `performFileUpload`, `handleDeleteDoc`, `handleMoveDocSubmit`, and `ShareModal.onUpdated`) still passed `currentFolderId` (a UUID) into `fetchHierarchy(currentFolderId)`, which would have queried `/api/folders/vault/<uuid>` (`404`). Updated all seven to `fetchHierarchy()` so refreshes re-fetch the active named path.
 
+### Prompt 29
+> `"do a thing make a left navigation bar shows the all folders and files in the respective heirarchy and remove all the upper navigation bar buttons and create a overall which appear when i click the profile button and insert those navigation buttons there. keep the profile image as the person svg util the user upload their profile picture and keep the search bar in the middle of the trust vault logo and that profile"`
+
+- **What we planned & built**:
+  1. Added persistent profile picture upload/serve/delete endpoints (`POST/DELETE /api/auth/avatar`, `GET /api/auth/avatar/<user_id>`) and `users.avatar_filename` column (with PostgreSQL/SQLite migrations).
+  2. Extended `/api/folders/browse` and `/api/folders/vault/*` to include `all_documents` so the left navigation sidebar renders both folders and files in their exact hierarchy.
+  3. Redesigned `AppShell.jsx` so the top bar contains only the TrustVault logo (left), a centered search bar (middle), and a profile button with a default Person SVG avatar (right) that opens a profile overlay containing `Upload Photo`, `My Documents`, `Shared With Me`, `Audit Trail`, and `Sign Out`.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

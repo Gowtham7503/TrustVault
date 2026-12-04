@@ -12,6 +12,7 @@ function formatBytes(bytes) {
 
 export default function SharedPage() {
   const [sharedDocs, setSharedDocs] = useState([]);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [viewerItem, setViewerItem] = useState(null);
@@ -33,8 +34,22 @@ export default function SharedPage() {
     load();
   }, [load]);
 
+  const visibleShared = sharedDocs.filter((doc) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      doc.title.toLowerCase().includes(q) ||
+      doc.original_filename.toLowerCase().includes(q) ||
+      (doc.owner_email || "").toLowerCase().includes(q)
+    );
+  });
+
   return (
-    <AppShell>
+    <AppShell
+      searchValue={search}
+      onSearchChange={setSearch}
+      searchPlaceholder="Search shared files or owner..."
+    >
       <div className="page-header">
         <div>
           <h1 className="page-title">Shared With Me</h1>
@@ -52,13 +67,17 @@ export default function SharedPage() {
 
       {loading ? (
         <p style={{ color: "#64748b" }}>Checking active shares...</p>
-      ) : sharedDocs.length === 0 ? (
+      ) : visibleShared.length === 0 ? (
         <div className="alert alert-info">
-          <span>No documents are currently shared with you.</span>
+          <span>
+            {search
+              ? "No shared documents match your search."
+              : "No documents are currently shared with you."}
+          </span>
         </div>
       ) : (
         <div className="doc-grid">
-          {sharedDocs.map((doc) => {
+          {visibleShared.map((doc) => {
             const canDownload = doc.permission === "download";
             return (
               <div className="doc-card" key={doc.share_id}>

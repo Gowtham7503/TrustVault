@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowUp,
+  ChevronDown,
   ChevronRight,
   Download,
   Edit3,
@@ -15,7 +16,6 @@ import {
   LayoutGrid,
   List,
   Lock,
-  Search,
   ShieldCheck,
   Trash2,
   Upload,
@@ -36,33 +36,103 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function FolderTreeBranch({ nodes, parentId, depth, activeId, onSelect }) {
-  const children = nodes.filter((f) => (f.parent_id || null) === parentId);
-  if (children.length === 0) return null;
+function HierarchyTreeBranch({
+  folders,
+  documents,
+  parentId,
+  depth,
+  activeFolderId,
+  activeDocId,
+  collapsedMap,
+  onToggleCollapse,
+  onSelectFolder,
+  onSelectDoc,
+  onContextMenu,
+}) {
+  const childFolders = folders.filter((f) => (f.parent_id || null) === parentId);
+  const childDocs = documents.filter((d) => (d.folder_id || null) === parentId);
+  if (childFolders.length === 0 && childDocs.length === 0) return null;
 
-  return children.map((folder) => {
-    const isActive = activeId === folder.id;
-    return (
-      <div key={folder.id}>
-        <button
-          type="button"
-          className={`fm-tree-item ${isActive ? "active" : ""}`}
-          style={{ paddingLeft: 14 + depth * 16 }}
-          onClick={() => onSelect(folder.id)}
-        >
-          {isActive ? <FolderOpen size={15} /> : <Folder size={15} />}
-          <span className="fm-tree-label">{folder.name}</span>
-        </button>
-        <FolderTreeBranch
-          nodes={nodes}
-          parentId={folder.id}
-          depth={depth + 1}
-          activeId={activeId}
-          onSelect={onSelect}
-        />
-      </div>
-    );
-  });
+  return (
+    <>
+      {childFolders.map((folder) => {
+        const isActive = activeFolderId === folder.id;
+        const isCollapsed = Boolean(collapsedMap[folder.id]);
+        const hasChildren =
+          folders.some((f) => f.parent_id === folder.id) ||
+          documents.some((d) => d.folder_id === folder.id);
+
+        return (
+          <div key={folder.id}>
+            <div
+              className={`fm-tree-row ${isActive ? "active" : ""}`}
+              style={{ paddingLeft: 8 + depth * 14 }}
+              onContextMenu={(e) => onContextMenu(e, "folder", folder)}
+            >
+              <button
+                type="button"
+                className="fm-tree-chevron"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleCollapse(folder.id);
+                }}
+                aria-label={isCollapsed ? "Expand folder" : "Collapse folder"}
+                style={{ visibility: hasChildren ? "visible" : "hidden" }}
+              >
+                {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+              </button>
+              <button
+                type="button"
+                className="fm-tree-btn"
+                onClick={() => onSelectFolder(folder.id)}
+              >
+                {isActive ? <FolderOpen size={15} /> : <Folder size={15} />}
+                <span className="fm-tree-label">{folder.name}</span>
+              </button>
+            </div>
+
+            {!isCollapsed && (
+              <HierarchyTreeBranch
+                folders={folders}
+                documents={documents}
+                parentId={folder.id}
+                depth={depth + 1}
+                activeFolderId={activeFolderId}
+                activeDocId={activeDocId}
+                collapsedMap={collapsedMap}
+                onToggleCollapse={onToggleCollapse}
+                onSelectFolder={onSelectFolder}
+                onSelectDoc={onSelectDoc}
+                onContextMenu={onContextMenu}
+              />
+            )}
+          </div>
+        );
+      })}
+
+      {childDocs.map((doc) => {
+        const isSelectedDoc = activeDocId === doc.id;
+        return (
+          <div
+            key={doc.id}
+            className={`fm-tree-row fm-tree-row--file ${isSelectedDoc ? "active" : ""}`}
+            style={{ paddingLeft: 26 + depth * 14 }}
+            onContextMenu={(e) => onContextMenu(e, "file", doc)}
+          >
+            <button
+              type="button"
+              className="fm-tree-btn"
+              onClick={() => onSelectDoc(doc)}
+              title={`${doc.title} (${doc.original_filename})`}
+            >
+              <FileText size={14} />
+              <span className="fm-tree-label">{doc.title}</span>
+            </button>
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 export default function VaultPage() {
@@ -74,6 +144,8 @@ export default function VaultPage() {
   const [folders, setFolders] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [allFolders, setAllFolders] = useState([]);
+  const [allDocuments, setAllDocuments] = useState([]);
+  const [collapsedMap, setCollapsedMap] = useState({});
   const [stats, setStats] = useState({
     total_owned: 0,
     private_count: 0,
@@ -148,6 +220,7 @@ export default function VaultPage() {
       setFolders(data.folders);
       setDocuments(data.documents);
       setAllFolders(data.all_folders);
+      setAllDocuments(data.all_documents || []);
       setStats(data.stats);
     } catch (err) {
       setError(err.message);
@@ -336,10 +409,18 @@ export default function VaultPage() {
 
   const currentFolderName = breadcrumbs[breadcrumbs.length - 1]?.name || "My Vault";
 
+  const toggleCollapse = (folderId) => {
+    setCollapsedMap((prev) => ({ ...prev, [folderId]: !prev[folderId] }));
+  };
+
   return (
-    <AppShell>
+    <AppShell
+      searchValue={searchQuery}
+      onSearchChange={setSearchQuery}
+      searchPlaceholder={`Search in ${currentFolderName}...`}
+    >
       <div className="fm-layout">
-        {/* LEFT SIDEBAR: Folder Hierarchy Tree & Quick Actions */}
+        {/* LEFT SIDEBAR: Full Folder & File Hierarchy Tree */}
         <aside className="fm-sidebar">
           <div className="fm-sidebar-actions">
             <button
@@ -369,22 +450,30 @@ export default function VaultPage() {
             </button>
           </div>
 
-          <div className="fm-tree-header">DIRECTORY TREE</div>
-          <nav className="fm-tree" aria-label="Folder hierarchy">
-            <button
-              type="button"
-              className={`fm-tree-item ${currentFolderId === null ? "active" : ""}`}
-              onClick={() => navigateToFolder(null)}
-            >
-              <HardDrive size={15} />
-              <span className="fm-tree-label">My Vault (Root)</span>
-            </button>
-            <FolderTreeBranch
-              nodes={allFolders}
+          <div className="fm-tree-header">VAULT HIERARCHY</div>
+          <nav className="fm-tree" aria-label="Folder and file hierarchy">
+            <div className={`fm-tree-row ${currentFolderId === null ? "active" : ""}`}>
+              <button
+                type="button"
+                className="fm-tree-btn"
+                onClick={() => navigateToFolder(null)}
+              >
+                <HardDrive size={15} />
+                <span className="fm-tree-label">My Vault (Root)</span>
+              </button>
+            </div>
+            <HierarchyTreeBranch
+              folders={allFolders}
+              documents={allDocuments}
               parentId={null}
               depth={1}
-              activeId={currentFolderId}
-              onSelect={navigateToFolder}
+              activeFolderId={currentFolderId}
+              activeDocId={viewerDoc?.id || null}
+              collapsedMap={collapsedMap}
+              onToggleCollapse={toggleCollapse}
+              onSelectFolder={navigateToFolder}
+              onSelectDoc={(doc) => setViewerDoc(doc)}
+              onContextMenu={openContextMenu}
             />
           </nav>
 
@@ -423,7 +512,7 @@ export default function VaultPage() {
             if (dropped) performFileUpload(dropped);
           }}
         >
-          {/* Top Breadcrumb + Action Toolbar */}
+          {/* Top Breadcrumb + View Mode Toolbar */}
           <div className="fm-toolbar">
             <div className="fm-breadcrumbs-wrap">
               {parentBreadcrumb && (
@@ -456,17 +545,6 @@ export default function VaultPage() {
             </div>
 
             <div className="fm-toolbar-right">
-              <div className="fm-search-box">
-                <Search size={15} className="fm-search-icon" />
-                <input
-                  type="text"
-                  className="fm-search-input"
-                  placeholder={`Search in ${currentFolderName}...`}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-
               <div className="fm-view-toggle" role="group" aria-label="View mode">
                 <button
                   type="button"

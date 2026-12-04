@@ -20,6 +20,7 @@ class User(db.Model):
     full_name = db.Column(db.String(120), nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default="user")  # 'user' or 'admin'
+    avatar_filename = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
 
     documents = db.relationship("Document", back_populates="owner", lazy="dynamic")
@@ -30,6 +31,11 @@ class User(db.Model):
             "email": self.email,
             "full_name": self.full_name,
             "role": self.role,
+            "avatar_url": (
+                f"/api/auth/avatar/{self.id}?v={self.avatar_filename}"
+                if self.avatar_filename
+                else None
+            ),
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
 

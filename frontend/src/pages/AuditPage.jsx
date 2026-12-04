@@ -62,7 +62,11 @@ export default function AuditPage() {
   };
 
   return (
-    <AppShell>
+    <AppShell
+      searchValue={search}
+      onSearchChange={setSearch}
+      searchPlaceholder="Search actor, recipient, doc title, or ID..."
+    >
       <div className="page-header">
         <div>
           <h1 className="page-title">Append-Only Audit Trail</h1>
@@ -119,15 +123,6 @@ export default function AuditPage() {
               </option>
             ))}
           </select>
-
-          <input
-            type="text"
-            className="form-input"
-            style={{ maxWidth: 320 }}
-            placeholder="Search actor, recipient, doc title, or ID..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
         </div>
 
         <button type="button" className="btn btn-secondary btn-sm" onClick={loadLogs}>

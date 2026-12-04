@@ -1,5 +1,6 @@
+import os
 from datetime import datetime, timezone
-from flask import Blueprint, g, jsonify, make_response, request
+from flask import Blueprint, g, jsonify, make_response, request, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
 from ..extensions import db
 from ..models import User
@@ -9,6 +10,11 @@ from ..services.auth_service import (
     create_server_session,
     require_auth,
     set_session_cookie,
+)
+from ..services.storage_service import (
+    delete_avatar_file,
+    resolve_avatar_path,
+    save_avatar_image,
 )
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
@@ -118,3 +124,59 @@ def logout():
 @require_auth
 def me():
     return jsonify({"user": g.current_user.to_dict()}), 200
+
+
+@auth_bp.route("/avatar", methods=["POST"])
+@require_auth
+def upload_avatar():
+    if "avatar" not in request.files:
+        return jsonify({"error": "Profile image file is required"}), 400
+
+    file_storage = request.files["avatar"]
+    if not file_storage or not file_storage.filename:
+        return jsonify({"error": "No image selected"}), 400
+
+    try:
+        new_filename = save_avatar_image(file_storage)
+    except ValueError as err:
+        return jsonify({"error": str(err)}), 400
+
+    user = g.current_user
+    old_filename = user.avatar_filename
+    user.avatar_filename = new_filename
+    db.session.commit()
+
+    if old_filename:
+        delete_avatar_file(old_filename)
+
+    return jsonify({"user": user.to_dict()}), 200
+
+
+@auth_bp.route("/avatar", methods=["DELETE"])
+@require_auth
+def remove_avatar():
+    user = g.current_user
+    old_filename = user.avatar_filename
+    user.avatar_filename = None
+    db.session.commit()
+
+    if old_filename:
+        delete_avatar_file(old_filename)
+
+    return jsonify({"user": user.to_dict()}), 200
+
+
+@auth_bp.route("/avatar/<user_id>", methods=["GET"])
+@require_auth
+def get_avatar(user_id: str):
+    target_user = db.session.get(User, user_id)
+    if not target_user or not target_user.avatar_filename:
+        return jsonify({"error": "Avatar not found"}), 404
+
+    path, mime = resolve_avatar_path(target_user.avatar_filename)
+    if not os.path.exists(path):
+        return jsonify({"error": "Avatar file unavailable"}), 404
+
+    resp = send_file(path, mimetype=mime, max_age=3600)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp

@@ -84,3 +84,36 @@ def test_admin_can_revoke_and_delete_per_g4_and_self_share_rejected(app):
     admin_client, _ = login_user(app, "admin@trustvault.test", "AdminPassword123!")
     assert admin_client.delete(f"/api/documents/{doc_id}/shares/{share_id}").status_code == 200
     assert bob.get(f"/api/documents/{doc_id}/view").status_code == 403
+
+
+def test_profile_avatar_upload_and_removal(app):
+    alice, user = register_user(app, "alice@example.com", full_name="Alice")
+    assert user["avatar_url"] is None
+
+    # Reject non-image avatar
+    bad = alice.post(
+        "/api/auth/avatar",
+        data={"avatar": (io.BytesIO(b"<svg/>"), "evil.svg")},
+        content_type="multipart/form-data",
+    )
+    assert bad.status_code == 400
+
+    # Upload valid PNG avatar
+    up = alice.post(
+        "/api/auth/avatar",
+        data={"avatar": (io.BytesIO(b"\x89PNG\r\n\x1a\nfake"), "me.png")},
+        content_type="multipart/form-data",
+    )
+    assert up.status_code == 200
+    avatar_url = up.get_json()["user"]["avatar_url"]
+    assert avatar_url is not None
+
+    img = alice.get(avatar_url)
+    assert img.status_code == 200
+    assert img.mimetype == "image/png"
+
+    # Remove avatar restores null (default Person SVG in UI)
+    rem = alice.delete("/api/auth/avatar")
+    assert rem.status_code == 200
+    assert rem.get_json()["user"]["avatar_url"] is None
+    assert alice.get(avatar_url).status_code == 404

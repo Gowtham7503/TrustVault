@@ -14,6 +14,14 @@ def init_database_and_triggers(app) -> None:
                 conn.execute(
                     text(
                         """
+                        ALTER TABLE users
+                        ADD COLUMN IF NOT EXISTS avatar_filename VARCHAR(255)
+                        """
+                    )
+                )
+                conn.execute(
+                    text(
+                        """
                         ALTER TABLE documents
                         ADD COLUMN IF NOT EXISTS folder_id VARCHAR(36)
                         REFERENCES folders(id) ON DELETE CASCADE
@@ -45,6 +53,14 @@ def init_database_and_triggers(app) -> None:
                     raw_conn.close()
         elif dialect == "sqlite":
             with db.engine.begin() as conn:
+                user_cols = [
+                    row[1]
+                    for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()
+                ]
+                if "avatar_filename" not in user_cols:
+                    conn.execute(
+                        text("ALTER TABLE users ADD COLUMN avatar_filename VARCHAR(255)")
+                    )
                 cols = [
                     row[1]
                     for row in conn.execute(text("PRAGMA table_info(documents)")).fetchall()

@@ -80,3 +80,61 @@ def delete_stored_file(storage_filename: str) -> None:
     path = resolve_stored_file_path(storage_filename)
     if os.path.exists(path):
         os.remove(path)
+
+
+ALLOWED_AVATAR_EXTS = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+}
+MAX_AVATAR_BYTES = 5 * 1024 * 1024
+
+
+def get_avatar_dir() -> str:
+    avatar_dir = os.path.join(get_upload_dir(), "avatars")
+    os.makedirs(avatar_dir, exist_ok=True)
+    return os.path.realpath(avatar_dir)
+
+
+def save_avatar_image(file_storage) -> str:
+    """Validate and save a profile picture inside UPLOAD_DIR/avatars."""
+    sanitized = sanitize_display_filename(file_storage.filename)
+    _, ext = os.path.splitext(sanitized.lower())
+    if ext not in ALLOWED_AVATAR_EXTS:
+        raise ValueError("Profile image must be PNG, JPG, WEBP, or GIF")
+
+    raw_bytes = file_storage.stream.read(MAX_AVATAR_BYTES + 1)
+    if not raw_bytes:
+        raise ValueError("Profile image cannot be empty")
+    if len(raw_bytes) > MAX_AVATAR_BYTES:
+        raise ValueError("Profile image must be 5 MB or smaller")
+
+    avatar_dir = get_avatar_dir()
+    filename = f"{uuid.uuid4()}{ext}"
+    dest = os.path.realpath(os.path.join(avatar_dir, filename))
+    if not dest.startswith(avatar_dir + os.sep):
+        raise ValueError("Invalid avatar path")
+
+    with open(dest, "wb") as out_f:
+        out_f.write(raw_bytes)
+    return filename
+
+
+def resolve_avatar_path(filename: str) -> Tuple[str, str]:
+    avatar_dir = get_avatar_dir()
+    candidate = os.path.realpath(os.path.join(avatar_dir, filename))
+    if not candidate.startswith(avatar_dir + os.sep):
+        raise ValueError("Path traversal blocked")
+    _, ext = os.path.splitext(filename.lower())
+    mime = ALLOWED_AVATAR_EXTS.get(ext, "application/octet-stream")
+    return candidate, mime
+
+
+def delete_avatar_file(filename: str) -> None:
+    if not filename:
+        return
+    path, _ = resolve_avatar_path(filename)
+    if os.path.exists(path):
+        os.remove(path)

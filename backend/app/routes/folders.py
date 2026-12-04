@@ -51,7 +51,11 @@ def _browse_folder_response(user, current_folder):
         .all()
     )
 
-    all_owned_docs = Document.query.filter_by(owner_id=user.id).all()
+    all_owned_docs = (
+        Document.query.filter_by(owner_id=user.id)
+        .order_by(Document.title.asc())
+        .all()
+    )
     total_active_shares = sum(
         d.shares.filter(DocumentShare.revoked_at.is_(None)).count()
         for d in all_owned_docs
@@ -80,6 +84,7 @@ def _browse_folder_response(user, current_folder):
             "folders": [f.to_dict(include_counts=True) for f in child_folders],
             "documents": [d.to_dict(include_share_count=True) for d in docs_in_folder],
             "all_folders": [f.to_dict() for f in all_owner_folders],
+            "all_documents": [d.to_dict(include_share_count=True) for d in all_owned_docs],
             "stats": {
                 "total_owned": len(all_owned_docs),
                 "private_count": private_count,
