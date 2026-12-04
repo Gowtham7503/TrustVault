@@ -6,6 +6,7 @@ import {
   FileText,
   FolderPlus,
   HardDrive,
+  Lock,
   LogOut,
   Plus,
   Search,
@@ -41,8 +42,9 @@ export default function AppShell({
   onUploadFile,
   sidebarTree,
   sidebarStats,
+  skipUnlockModal = false,
 }) {
-  const { user, logout, setUser } = useAuth();
+  const { user, logout, setUser, e2eeNeedsUnlock, unlockWithPassword } = useAuth();
   const navigate = useNavigate();
 
   const [profileOpen, setProfileOpen] = useState(false);
@@ -50,6 +52,10 @@ export default function AppShell({
   const [localSearch, setLocalSearch] = useState(searchValue);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState("");
+  const [unlockPassword, setUnlockPassword] = useState("");
+  const [unlockError, setUnlockError] = useState("");
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  const [unlockDismissed, setUnlockDismissed] = useState(false);
 
   const profileRef = useRef(null);
   const newMenuRef = useRef(null);
@@ -398,6 +404,9 @@ export default function AppShell({
                   <div style={{ marginTop: 2 }}>
                     Max {maxFileMb} MB/file &middot; {sidebarStats.total_owned} files
                   </div>
+                  <div style={{ marginTop: 2, color: "#4b50ff", fontWeight: 600 }}>
+                    AES-256-GCM E2EE
+                  </div>
                 </div>
               </div>
             );
@@ -406,6 +415,81 @@ export default function AppShell({
 
         <main className="drive-main-card">{children}</main>
       </div>
+
+      {e2eeNeedsUnlock && !skipUnlockModal && !unlockDismissed && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-panel" style={{ maxWidth: 440 }}>
+            <div className="modal-header">
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Lock size={18} color="#4b50ff" />
+                <h2 className="modal-title">Unlock End-to-End Encrypted Vault</h2>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setUnlockDismissed(true)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form
+              className="modal-body"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setUnlockError("");
+                setUnlockBusy(true);
+                try {
+                  await unlockWithPassword(unlockPassword);
+                  setUnlockPassword("");
+                } catch (err) {
+                  setUnlockError(err.message);
+                } finally {
+                  setUnlockBusy(false);
+                }
+              }}
+            >
+              <p style={{ margin: "0 0 12px", fontSize: "0.86rem", color: "#475569" }}>
+                Your files are encrypted with unique AES-256-GCM keys wrapped locally. Enter your
+                account password to unwrap your encryption key in this browser (never sent to the
+                server).
+              </p>
+              {unlockError && (
+                <div className="alert alert-error" style={{ marginBottom: 12 }}>
+                  <span>{unlockError}</span>
+                </div>
+              )}
+              <div className="form-field">
+                <label className="form-label" htmlFor="e2ee-unlock-pw">
+                  Account Password
+                </label>
+                <input
+                  id="e2ee-unlock-pw"
+                  type="password"
+                  required
+                  autoFocus
+                  className="form-input"
+                  placeholder="Enter your password"
+                  value={unlockPassword}
+                  onChange={(e) => setUnlockPassword(e.target.value)}
+                />
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setUnlockDismissed(true)}
+                >
+                  Later
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={unlockBusy}>
+                  <Lock size={14} />
+                  {unlockBusy ? "Unlocking..." : "Unlock Vault"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

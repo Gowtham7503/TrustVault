@@ -1,15 +1,22 @@
 import React, { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { Download, Eye, Lock, ShieldAlert } from "lucide-react";
 import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
+import { useAuth } from "../context/AuthContext";
+import { downloadSecureDocument, extractShareSecretFromHash } from "../utils/e2ee";
 
 export default function ShareLinkPage() {
   const { token } = useParams();
+  const location = useLocation();
+  const linkSecret = extractShareSecretFromHash(location.hash);
+  const { user, privateKey } = useAuth();
+
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
 
   useEffect(() => {
@@ -31,8 +38,27 @@ export default function ShareLinkPage() {
 
   const canDownload = doc?.permission === "owner" || doc?.permission === "download";
 
+  const handleDownload = async () => {
+    if (!doc) return;
+    setError("");
+    setDownloading(true);
+    try {
+      await downloadSecureDocument({
+        doc,
+        downloadUrl: apiUrl(`/api/shares/${token}/download`),
+        privateKey,
+        userPublicKey: user?.public_key,
+        linkSecret,
+      });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   return (
-    <AppShell>
+    <AppShell skipUnlockModal={Boolean(linkSecret)}>
       <div className="page-header" style={{ padding: "20px 24px 0" }}>
         <div>
           <h1 className="page-title">Shared File Link</h1>
@@ -89,14 +115,15 @@ export default function ShareLinkPage() {
               Open Secure Viewer
             </button>
             {canDownload ? (
-              <a
-                href={apiUrl(`/api/shares/${token}/download`)}
-                download={doc.original_filename}
+              <button
+                type="button"
                 className="btn btn-emerald btn-sm"
+                onClick={handleDownload}
+                disabled={downloading}
               >
                 <Download size={14} />
-                Download
-              </a>
+                {downloading ? "Decrypting..." : "Download"}
+              </button>
             ) : (
               <span className="badge badge-private">
                 <Lock size={12} />
@@ -113,6 +140,7 @@ export default function ShareLinkPage() {
           doc={doc}
           permission={doc.permission}
           shareToken={token}
+          linkSecret={linkSecret}
           onClose={() => setViewerOpen(false)}
         />
       )}

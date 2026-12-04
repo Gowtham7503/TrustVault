@@ -26,6 +26,11 @@ import {
 } from "lucide-react";
 import { api, apiUrl } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import {
+  downloadSecureDocument,
+  encryptFileWithUniqueDek,
+  isWebCryptoAvailable,
+} from "../utils/e2ee";
 import AppShell from "../components/AppShell";
 import DocAuditModal from "../components/DocAuditModal";
 import DocumentViewerModal from "../components/DocumentViewerModal";
@@ -141,7 +146,7 @@ function HierarchyTreeBranch({
 export default function VaultPage() {
   const { "*": routePath = "" } = useParams();
   const navigate = useNavigate();
-  const { refreshMe } = useAuth();
+  const { user, privateKey, refreshMe } = useAuth();
 
   const [currentFolderId, setCurrentFolderId] = useState(null);
   const [breadcrumbs, setBreadcrumbs] = useState([{ id: null, name: "My Vault" }]);
@@ -356,6 +361,21 @@ export default function VaultPage() {
     }
   };
 
+  const handleDownloadDoc = async (doc) => {
+    setError("");
+    setNotice("");
+    try {
+      await downloadSecureDocument({
+        doc,
+        downloadUrl: apiUrl(`/api/documents/${doc.id}/download`),
+        privateKey,
+        userPublicKey: user?.public_key,
+      });
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const performFileUpload = async (file, customTitle = "") => {
     if (!file) return;
     const maxFileBytes = stats.max_file_bytes || 10 * 1024 * 1024;
@@ -366,11 +386,11 @@ export default function VaultPage() {
       setError("Uploaded file cannot be empty.");
       return;
     }
-    if (file.size > maxFileBytes) {
+    if (file.size + 16 > maxFileBytes) {
       setError(`Each file must be ${Math.round(maxFileBytes / (1024 * 1024))} MB or smaller.`);
       return;
     }
-    if (usedBytes + file.size > quotaBytes) {
+    if (usedBytes + file.size + 16 > quotaBytes) {
       const remainingMb = Math.max(0, (quotaBytes - usedBytes) / (1024 * 1024)).toFixed(2);
       setError(
         `Storage limit exceeded: maximum ${Math.round(quotaBytes / (1024 * 1024))} MB allowed per user (${remainingMb} MB remaining).`
@@ -378,12 +398,31 @@ export default function VaultPage() {
       return;
     }
 
+    if (!isWebCryptoAvailable()) {
+      setError("End-to-end encryption requires HTTPS or localhost.");
+      return;
+    }
+    if (!privateKey || !user?.public_key) {
+      setError("Please unlock your End-to-End Encrypted Vault key before uploading.");
+      return;
+    }
+
     setUploading(true);
     setError("");
     setNotice("");
     try {
+      const { encryptedBlob, ivB64, ownerWrappedDek, plaintextSha256 } =
+        await encryptFileWithUniqueDek(file, user.public_key, privateKey);
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", encryptedBlob, "encrypted.bin");
+      formData.append("original_filename", file.name);
+      formData.append("mime_type", file.type || "application/octet-stream");
+      formData.append("is_e2ee", "true");
+      formData.append("encryption_alg", "AES-256-GCM");
+      formData.append("encryption_iv", ivB64);
+      formData.append("owner_wrapped_dek", ownerWrappedDek);
+      formData.append("plaintext_sha256", plaintextSha256);
       if (customTitle.trim()) formData.append("title", customTitle.trim());
       if (currentFolderId) formData.append("folder_id", currentFolderId);
 
@@ -393,7 +432,7 @@ export default function VaultPage() {
       setUploadModalOpen(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
       setNotice(
-        `"${customTitle.trim() || file.name}" uploaded privately into current folder.`
+        `"${customTitle.trim() || file.name}" encrypted with unique AES-256-GCM DEK and stored privately.`
       );
       await fetchHierarchy();
     } catch (err) {
@@ -606,14 +645,14 @@ export default function VaultPage() {
                 >
                   <UserPlus size={16} />
                 </button>
-                <a
-                  href={apiUrl(`/api/documents/${selectedItem.item.id}/download`)}
-                  download={selectedItem.item.original_filename}
+                <button
+                  type="button"
                   className="drive-sel-action"
+                  onClick={() => handleDownloadDoc(selectedItem.item)}
                   title="Download"
                 >
                   <Download size={16} />
-                </a>
+                </button>
                 <button
                   type="button"
                   className="drive-sel-action"
@@ -1195,15 +1234,18 @@ export default function VaultPage() {
                 <Eye size={15} />
                 <span>Preview</span>
               </button>
-              <a
-                href={apiUrl(`/api/documents/${contextMenu.item.id}/download`)}
-                download={contextMenu.item.original_filename}
+              <button
+                type="button"
                 className="fm-ctx-item"
-                onClick={() => setContextMenu(null)}
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  handleDownloadDoc(target);
+                }}
               >
                 <Download size={15} />
                 <span>Download</span>
-              </a>
+              </button>
               <button
                 type="button"
                 className="fm-ctx-item"

@@ -42,11 +42,18 @@ def register():
         return jsonify({"error": "An account with this email already exists"}), 409
 
     # Role is always fixed to 'user' on self-registration (prevents privilege escalation)
+    public_key = (data.get("public_key") or "").strip() or None
+    encrypted_private_key = (data.get("encrypted_private_key") or "").strip() or None
+    key_salt = (data.get("key_salt") or "").strip()[:64] or None
+
     user = User(
         email=email,
         full_name=full_name,
         password_hash=generate_password_hash(password),
         role="user",
+        public_key=public_key,
+        encrypted_private_key=encrypted_private_key,
+        key_salt=key_salt,
     )
     db.session.add(user)
     db.session.flush()
@@ -60,7 +67,7 @@ def register():
     )
     db.session.commit()
 
-    resp = make_response(jsonify({"user": user.to_dict()}), 201)
+    resp = make_response(jsonify({"user": user.to_dict(include_key_bundle=True)}), 201)
     set_session_cookie(resp, raw_token)
     return resp
 
@@ -94,7 +101,7 @@ def login():
     )
     db.session.commit()
 
-    resp = make_response(jsonify({"user": user.to_dict()}), 200)
+    resp = make_response(jsonify({"user": user.to_dict(include_key_bundle=True)}), 200)
     set_session_cookie(resp, raw_token)
     return resp
 
@@ -122,7 +129,45 @@ def logout():
 @auth_bp.route("/me", methods=["GET"])
 @require_auth
 def me():
-    return jsonify({"user": g.current_user.to_dict()}), 200
+    return jsonify({"user": g.current_user.to_dict(include_key_bundle=True)}), 200
+
+
+@auth_bp.route("/keys", methods=["PUT"])
+@require_auth
+def save_e2ee_keys():
+    data = request.get_json(silent=True) or {}
+    public_key = (data.get("public_key") or "").strip()
+    encrypted_private_key = (data.get("encrypted_private_key") or "").strip()
+    key_salt = (data.get("key_salt") or "").strip()[:64]
+
+    if not public_key or not encrypted_private_key or not key_salt:
+        return jsonify({"error": "public_key, encrypted_private_key, and key_salt are required"}), 400
+
+    user = g.current_user
+    user.public_key = public_key
+    user.encrypted_private_key = encrypted_private_key
+    user.key_salt = key_salt
+    db.session.commit()
+    return jsonify({"user": user.to_dict(include_key_bundle=True)}), 200
+
+
+@auth_bp.route("/public-key", methods=["GET"])
+@require_auth
+def lookup_public_key():
+    email = (request.args.get("email") or "").strip().lower()
+    if not email:
+        return jsonify({"error": "Email query parameter is required"}), 400
+    target = User.query.filter_by(email=email).first()
+    if not target:
+        return jsonify({"error": f"No TrustVault account found for {email}"}), 404
+    return jsonify(
+        {
+            "user_id": target.id,
+            "email": target.email,
+            "full_name": target.full_name,
+            "public_key": target.public_key,
+        }
+    ), 200
 
 
 @auth_bp.route("/avatar", methods=["POST"])
@@ -148,7 +193,7 @@ def upload_avatar():
     if old_filename:
         delete_avatar_file(old_filename)
 
-    return jsonify({"user": user.to_dict()}), 200
+    return jsonify({"user": user.to_dict(include_key_bundle=True)}), 200
 
 
 @auth_bp.route("/avatar", methods=["DELETE"])
@@ -162,7 +207,7 @@ def remove_avatar():
     if old_filename:
         delete_avatar_file(old_filename)
 
-    return jsonify({"user": user.to_dict()}), 200
+    return jsonify({"user": user.to_dict(include_key_bundle=True)}), 200
 
 
 @auth_bp.route("/avatar/<user_id>", methods=["GET"])

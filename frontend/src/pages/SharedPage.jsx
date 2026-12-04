@@ -3,6 +3,8 @@ import { Download, Eye, FileText, Lock } from "lucide-react";
 import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
+import { useAuth } from "../context/AuthContext";
+import { downloadSecureDocument } from "../utils/e2ee";
 
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -11,11 +13,26 @@ function formatBytes(bytes) {
 }
 
 export default function SharedPage() {
+  const { user, privateKey } = useAuth();
   const [sharedDocs, setSharedDocs] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [viewerItem, setViewerItem] = useState(null);
+
+  const handleDownload = async (doc) => {
+    setError("");
+    try {
+      await downloadSecureDocument({
+        doc,
+        downloadUrl: apiUrl(`/api/documents/${doc.id}/download`),
+        privateKey,
+        userPublicKey: user?.public_key,
+      });
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -117,14 +134,14 @@ export default function SharedPage() {
                   </button>
 
                   {canDownload ? (
-                    <a
-                      href={apiUrl(`/api/documents/${doc.id}/download`)}
-                      download={doc.original_filename}
+                    <button
+                      type="button"
                       className="btn btn-emerald btn-sm"
+                      onClick={() => handleDownload(doc)}
                     >
                       <Download size={14} />
                       Download
-                    </a>
+                    </button>
                   ) : (
                     <span className="badge badge-private" title="Enforced server-side">
                       <Lock size={12} />

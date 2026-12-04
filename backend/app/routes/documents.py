@@ -11,6 +11,7 @@ from ..services.storage_service import (
     delete_stored_file,
     infer_mime_type,
     is_safe_inline_mime,
+    sanitize_display_filename,
     save_uploaded_file,
 )
 
@@ -55,6 +56,8 @@ def list_documents():
             item["permission"] = share.permission
             item["share_id"] = share.id
             item["share_token"] = share.share_token
+            item["encrypted_dek"] = share.encrypted_dek
+            item["key_sender_public_key"] = share.key_sender_public_key
             item["shared_at"] = share.created_at.isoformat() if share.created_at else None
             shared_list.append(item)
 
@@ -104,22 +107,44 @@ def upload_document():
             delete_stored_file(storage_filename)
         return jsonify({"error": "Uploaded file cannot be empty"}), 400
 
+    is_e2ee = (request.form.get("is_e2ee") or "").strip().lower() == "true"
+    encryption_alg = (request.form.get("encryption_alg") or "").strip()[:40] or None
+    encryption_iv = (request.form.get("encryption_iv") or "").strip()[:64] or None
+    owner_wrapped_dek = (request.form.get("owner_wrapped_dek") or "").strip() or None
+    plaintext_sha256 = (request.form.get("plaintext_sha256") or "").strip()[:64] or None
+
+    if is_e2ee:
+        if not encryption_iv or not owner_wrapped_dek:
+            delete_stored_file(storage_filename)
+            return jsonify({"error": "E2EE uploads require encryption_iv and owner_wrapped_dek"}), 400
+        if not encryption_alg:
+            encryption_alg = "AES-256-GCM"
+
+    raw_original = (request.form.get("original_filename") or "").strip()
+    display_filename = sanitize_display_filename(raw_original) if raw_original else sanitized_name
+    provided_mime = (request.form.get("mime_type") or file_storage.mimetype or "").strip()
+
     title = (request.form.get("title") or "").strip()
     if not title:
-        title = sanitized_name
+        title = display_filename
     title = title[:255]
 
-    mime_type = infer_mime_type(sanitized_name, file_storage.mimetype or "")
+    mime_type = infer_mime_type(display_filename, provided_mime)
 
     doc = Document(
         owner_id=user.id,
         folder_id=folder_id,
         title=title,
-        original_filename=sanitized_name,
+        original_filename=display_filename,
         storage_filename=storage_filename,
         mime_type=mime_type,
         size_bytes=size_bytes,
         sha256_checksum=sha256_hex,
+        is_e2ee=is_e2ee,
+        encryption_alg=encryption_alg,
+        encryption_iv=encryption_iv,
+        owner_wrapped_dek=owner_wrapped_dek,
+        plaintext_sha256=plaintext_sha256,
     )
     db.session.add(doc)
     db.session.flush()
@@ -225,7 +250,11 @@ def view_document(doc_id: str):
         )
         return jsonify({"error": "Access denied"}), 403
 
-    served_mime = doc.mime_type if is_safe_inline_mime(doc.mime_type) else "text/plain; charset=utf-8"
+    served_mime = (
+        "application/octet-stream"
+        if doc.is_e2ee
+        else (doc.mime_type if is_safe_inline_mime(doc.mime_type) else "text/plain; charset=utf-8")
+    )
     resp = build_stored_file_response(
         doc.storage_filename,
         mimetype=served_mime,

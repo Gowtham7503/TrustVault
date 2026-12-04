@@ -1,17 +1,27 @@
 import React, { useEffect, useState } from "react";
-import { Download, Lock, X } from "lucide-react";
+import { Download, Lock, ShieldCheck, X } from "lucide-react";
 import { apiUrl } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import {
+  decryptFileBytes,
+  downloadSecureDocument,
+  resolveSafeViewerMime,
+  unwrapDocumentDek,
+} from "../utils/e2ee";
 
 export default function DocumentViewerModal({
   doc,
   permission,
   shareToken,
+  linkSecret = "",
   onClose,
 }) {
+  const { user, privateKey } = useAuth();
   const [blobUrl, setBlobUrl] = useState("");
   const [textContent, setTextContent] = useState("");
   const [contentType, setContentType] = useState("");
   const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
 
   const viewEndpoint = shareToken
@@ -39,6 +49,35 @@ export default function DocumentViewerModal({
           const payload = await res.json().catch(() => ({}));
           throw new Error(payload.error || `Access refused (${res.status})`);
         }
+
+        if (doc.is_e2ee) {
+          const cipherBuffer = await res.arrayBuffer();
+          const dekBytes = await unwrapDocumentDek(doc, {
+            privateKey,
+            userPublicKey: user?.public_key,
+            linkSecret,
+          });
+          let plainBuffer;
+          try {
+            plainBuffer = await decryptFileBytes(cipherBuffer, doc.encryption_iv, dekBytes);
+          } finally {
+            dekBytes.fill(0);
+          }
+
+          if (!active) return;
+          const safeMime = resolveSafeViewerMime(doc.mime_type);
+          setContentType(safeMime);
+
+          if (safeMime.startsWith("text/") || safeMime.includes("json")) {
+            setTextContent(new TextDecoder().decode(plainBuffer));
+          } else {
+            const plainBlob = new Blob([plainBuffer], { type: safeMime });
+            createdUrl = URL.createObjectURL(plainBlob);
+            if (active) setBlobUrl(createdUrl);
+          }
+          return;
+        }
+
         const mime = res.headers.get("content-type") || doc.mime_type || "";
         if (!active) return;
         setContentType(mime);
@@ -64,7 +103,25 @@ export default function DocumentViewerModal({
       active = false;
       if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [viewEndpoint, doc.mime_type]);
+  }, [viewEndpoint, doc, privateKey, user?.public_key, linkSecret]);
+
+  const handleDownload = async () => {
+    setError("");
+    setDownloading(true);
+    try {
+      await downloadSecureDocument({
+        doc,
+        downloadUrl: downloadEndpoint,
+        privateKey,
+        userPublicKey: user?.public_key,
+        linkSecret,
+      });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const isImage = contentType.startsWith("image/");
   const isPdf = contentType.includes("pdf");
@@ -76,21 +133,31 @@ export default function DocumentViewerModal({
         <div className="modal-header">
           <div>
             <h2 className="modal-title">{doc.title}</h2>
-            <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 2 }}>
-              {doc.original_filename} &bull;{" "}
-              {canDownload ? "Download Permitted" : "View-Only Mode (Downloads Disabled)"}
+            <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 2, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <span>{doc.original_filename}</span>
+              <span>&bull;</span>
+              <span>{canDownload ? "Download Permitted" : "View-Only Mode (Downloads Disabled)"}</span>
+              {doc.is_e2ee && (
+                <>
+                  <span>&bull;</span>
+                  <span style={{ color: "#059669", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 3 }}>
+                    <ShieldCheck size={12} /> AES-256-GCM E2EE
+                  </span>
+                </>
+              )}
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {canDownload ? (
-              <a
-                href={downloadEndpoint}
+              <button
+                type="button"
                 className="btn btn-emerald btn-sm"
-                download={doc.original_filename}
+                onClick={handleDownload}
+                disabled={downloading}
               >
                 <Download size={14} />
-                Download
-              </a>
+                {downloading ? "Decrypting..." : "Download"}
+              </button>
             ) : (
               <span className="badge badge-view">
                 <Lock size={12} />

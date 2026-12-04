@@ -252,6 +252,15 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   - `_resolve_active_token` in [shares.py](backend/app/routes/shares.py) previously overrode the link's permission with `"owner"` whenever `doc.owner_id == user.id`. As a result, opening a `"View Only"` share link while signed in as the file owner enabled `Can Download` and the download button in [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx) and [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx).
   - Updated `_resolve_active_token` so share tokens strictly enforce `link.permission` / `share.permission` (`view` vs `download`) regardless of who opens the link, and added a test assertion in [test_share_links.py](backend/tests/test_share_links.py).
 
+### Prompt 37
+> `"Original file -> AES-256-GCM using unique DEK -> Encrypted file. use this workflow to get end to end encryption. this is the important step take care"`
+
+- **What we built**:
+  1. **True Client-Side E2EE Workflow (`Original file -> AES-256-GCM using unique 256-bit DEK -> Encrypted file`)**: Added [e2ee.js](frontend/src/utils/e2ee.js) using WebCrypto so every uploaded file is encrypted locally in the browser with a unique 256-bit DEK and random 12-byte IV before upload; only the encrypted ciphertext blob is sent to the backend / Supabase Storage.
+  2. **Zero-Knowledge Key Wrapping & Sharing**: Added per-user ECDH P-256 identity keypairs whose private keys are wrapped locally with PBKDF2-derived password KEKs ([AuthContext.jsx](frontend/src/context/AuthContext.jsx), [AppShell.jsx](frontend/src/components/AppShell.jsx) unlock modal, [auth.py](backend/app/routes/auth.py) `PUT /api/auth/keys` & `GET /api/auth/public-key`). Owner DEKs are wrapped with ECDH, colleague email shares re-wrap the DEK for the recipient's public key, and share links wrap the DEK with a random secret kept strictly in the URL `#k=` fragment (preserved across login/register redirects in [App.jsx](frontend/src/App.jsx)).
+  3. **Client-Side Decryption for Preview & Download**: Updated [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx), [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), [SharedPage.jsx](frontend/src/pages/SharedPage.jsx), [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx), and [ShareModal.jsx](frontend/src/components/ShareModal.jsx) so previews and downloads fetch encrypted ciphertext from `/view` or `/download` (enforcing server permissions & audit logging) and decrypt locally in the browser.
+  4. **Database & API Support + Tests**: Added E2EE envelope columns (`users.public_key`, `encrypted_private_key`, `key_salt`, `documents.is_e2ee`, `encryption_alg`, `encryption_iv`, `owner_wrapped_dek`, `plaintext_sha256`, `document_shares.encrypted_dek`, `key_sender_public_key`, `document_share_links.encrypted_dek`) in [models.py](backend/app/models.py) & [db_migrate.py](backend/app/db_migrate.py), and verified ciphertext-only server storage + wrapped-DEK flows in [test_e2ee.py](backend/tests/test_e2ee.py).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

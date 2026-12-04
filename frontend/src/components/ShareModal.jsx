@@ -1,8 +1,34 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Link2, Plus, ShieldAlert, UserPlus, X } from "lucide-react";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import {
+  unwrapDocumentDek,
+  wrapDekForRecipient,
+  wrapDekForShareLink,
+} from "../utils/e2ee";
+
+const LINK_SECRET_PREFIX = "tv_link_sec_";
+
+function getStoredLinkSecret(linkId) {
+  try {
+    return sessionStorage.getItem(`${LINK_SECRET_PREFIX}${linkId}`) || "";
+  } catch {
+    return "";
+  }
+}
+
+function storeLinkSecret(linkId, secret) {
+  if (!linkId || !secret) return;
+  try {
+    sessionStorage.setItem(`${LINK_SECRET_PREFIX}${linkId}`, secret);
+  } catch {
+    // Ignore restricted sessionStorage
+  }
+}
 
 export default function ShareModal({ doc, onClose, onUpdated }) {
+  const { user, privateKey } = useAuth();
   const [links, setLinks] = useState([]);
   const [shares, setShares] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,8 +68,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     loadAll();
   }, [loadAll]);
 
-  const copyUrl = async (id, token) => {
-    const url = `${window.location.origin}/shared/${token}`;
+  const copyText = async (id, url) => {
     try {
       await navigator.clipboard.writeText(url);
     } catch {
@@ -54,22 +79,64 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     return url;
   };
 
+  const buildLinkUrl = (lk) => {
+    const base = `${window.location.origin}/shared/${lk.link_token}`;
+    if (!doc.is_e2ee) return base;
+    const sec = getStoredLinkSecret(lk.id);
+    return sec ? `${base}#k=${sec}` : base;
+  };
+
+  const handleCopyLink = async (lk) => {
+    const sec = getStoredLinkSecret(lk.id);
+    if (doc.is_e2ee && !sec) {
+      setError(
+        "This zero-knowledge link secret is not cached in this browser tab. Create a new link above to copy a fresh URL with its decryption key."
+      );
+      return;
+    }
+    setError("");
+    await copyText(lk.id, buildLinkUrl(lk));
+  };
+
   const handleCreateLink = async (e) => {
     e.preventDefault();
     setError("");
     setNotice("");
     setCreatingLink(true);
     try {
+      let encryptedDek;
+      let linkSecretB64Url = "";
+      if (doc.is_e2ee) {
+        const dekBytes = await unwrapDocumentDek(doc, {
+          privateKey,
+          userPublicKey: user?.public_key,
+        });
+        try {
+          const wrapped = await wrapDekForShareLink(dekBytes);
+          encryptedDek = wrapped.encryptedDekJson;
+          linkSecretB64Url = wrapped.linkSecretB64Url;
+        } finally {
+          dekBytes.fill(0);
+        }
+      }
+
       const res = await api.createShareLink(doc.id, {
         permission: linkPermission,
         label: linkLabel.trim(),
+        encrypted_dek: encryptedDek,
       });
       setLinkLabel("");
       await loadAll();
       onUpdated?.();
       if (res?.link) {
-        await copyUrl(res.link.id, res.link.link_token);
-        setNotice("New file share link created and copied to clipboard.");
+        if (linkSecretB64Url) {
+          storeLinkSecret(res.link.id, linkSecretB64Url);
+        }
+        const url = linkSecretB64Url
+          ? `${window.location.origin}/shared/${res.link.link_token}#k=${linkSecretB64Url}`
+          : `${window.location.origin}/shared/${res.link.link_token}`;
+        await copyText(res.link.id, url);
+        setNotice("New encrypted file share link created and copied to clipboard.");
       }
     } catch (err) {
       setError(err.message);
@@ -108,7 +175,34 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     setNotice("");
     setSubmitting(true);
     try {
-      await api.shareDocument(doc.id, { email, permission });
+      let extraPayload = {};
+      if (doc.is_e2ee) {
+        const target = await api.getUserPublicKey(email);
+        if (!target.public_key) {
+          throw new Error(
+            `${target.email} has not signed in to initialize their encryption key yet. Use Share via Link above instead.`
+          );
+        }
+        const dekBytes = await unwrapDocumentDek(doc, {
+          privateKey,
+          userPublicKey: user?.public_key,
+        });
+        try {
+          const wrappedForPeer = await wrapDekForRecipient(
+            dekBytes,
+            privateKey,
+            target.public_key
+          );
+          extraPayload = {
+            encrypted_dek: wrappedForPeer,
+            key_sender_public_key: user?.public_key,
+          };
+        } finally {
+          dekBytes.fill(0);
+        }
+      }
+
+      await api.shareDocument(doc.id, { email, permission, ...extraPayload });
       setEmail("");
       await loadAll();
       onUpdated?.();
@@ -207,7 +301,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
               </div>
             ) : (
               links.map((lk) => {
-                const fullUrl = `${window.location.origin}/shared/${lk.link_token}`;
+                const fullUrl = buildLinkUrl(lk);
                 return (
                   <div className="share-row" key={lk.id}>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -243,7 +337,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          onClick={() => copyUrl(lk.id, lk.link_token)}
+                          onClick={() => handleCopyLink(lk)}
                           title="Copy file share link"
                         >
                           {copiedId === lk.id ? <Check size={13} /> : <Copy size={13} />}
@@ -335,7 +429,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => copyUrl(s.id, s.share_token)}
+                      onClick={() => copyText(s.id, `${window.location.origin}/shared/${s.share_token}`)}
                       title="Copy authenticated share link"
                     >
                       {copiedId === s.id ? <Check size={13} /> : <Copy size={13} />}

@@ -21,12 +21,15 @@ class User(db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default="user")  # 'user' or 'admin'
     avatar_filename = db.Column(db.String(255), nullable=True)
+    public_key = db.Column(db.Text, nullable=True)
+    encrypted_private_key = db.Column(db.Text, nullable=True)
+    key_salt = db.Column(db.String(64), nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
 
     documents = db.relationship("Document", back_populates="owner", lazy="dynamic")
 
-    def to_dict(self) -> dict:
-        return {
+    def to_dict(self, include_key_bundle: bool = False) -> dict:
+        data = {
             "id": self.id,
             "email": self.email,
             "full_name": self.full_name,
@@ -36,8 +39,14 @@ class User(db.Model):
                 if self.avatar_filename
                 else None
             ),
+            "public_key": self.public_key,
+            "has_e2ee_keys": bool(self.public_key and self.encrypted_private_key and self.key_salt),
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
+        if include_key_bundle:
+            data["encrypted_private_key"] = self.encrypted_private_key
+            data["key_salt"] = self.key_salt
+        return data
 
 
 class Session(db.Model):
@@ -132,6 +141,11 @@ class Document(db.Model):
     mime_type = db.Column(db.String(120), nullable=False)
     size_bytes = db.Column(db.BigInteger, nullable=False)
     sha256_checksum = db.Column(db.String(64), nullable=False)
+    is_e2ee = db.Column(db.Boolean, nullable=False, default=False)
+    encryption_alg = db.Column(db.String(40), nullable=True)
+    encryption_iv = db.Column(db.String(64), nullable=True)
+    owner_wrapped_dek = db.Column(db.Text, nullable=True)
+    plaintext_sha256 = db.Column(db.String(64), nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = db.Column(
         db.DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
@@ -164,6 +178,11 @@ class Document(db.Model):
             "mime_type": self.mime_type,
             "size_bytes": self.size_bytes,
             "sha256_checksum": self.sha256_checksum,
+            "is_e2ee": bool(self.is_e2ee),
+            "encryption_alg": self.encryption_alg,
+            "encryption_iv": self.encryption_iv,
+            "owner_wrapped_dek": self.owner_wrapped_dek,
+            "plaintext_sha256": self.plaintext_sha256,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
@@ -198,6 +217,8 @@ class DocumentShare(db.Model):
     )
     permission = db.Column(db.String(20), nullable=False)  # 'view' or 'download'
     share_token = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    encrypted_dek = db.Column(db.Text, nullable=True)
+    key_sender_public_key = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = db.Column(
         db.DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
@@ -230,6 +251,8 @@ class DocumentShare(db.Model):
             ),
             "permission": self.permission,
             "share_token": self.share_token,
+            "encrypted_dek": self.encrypted_dek,
+            "key_sender_public_key": self.key_sender_public_key,
             "is_active": self.revoked_at is None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
@@ -257,6 +280,7 @@ class DocumentShareLink(db.Model):
     label = db.Column(db.String(120), nullable=True)
     permission = db.Column(db.String(20), nullable=False, default="view")  # 'view' or 'download'
     link_token = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    encrypted_dek = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = db.Column(
         db.DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
@@ -277,6 +301,7 @@ class DocumentShareLink(db.Model):
             "label": self.label,
             "permission": self.permission,
             "link_token": self.link_token,
+            "encrypted_dek": self.encrypted_dek,
             "is_active": self.revoked_at is None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,

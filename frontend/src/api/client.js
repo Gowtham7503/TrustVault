@@ -48,6 +48,9 @@ export const api = {
   login: (payload) => apiRequest("/api/auth/login", { method: "POST", body: payload }),
   register: (payload) => apiRequest("/api/auth/register", { method: "POST", body: payload }),
   logout: () => apiRequest("/api/auth/logout", { method: "POST" }),
+  saveE2eeKeys: (payload) => apiRequest("/api/auth/keys", { method: "PUT", body: payload }),
+  getUserPublicKey: (email) =>
+    apiRequest(`/api/auth/public-key?email=${encodeURIComponent(email)}`),
   uploadAvatar: (formData) =>
     apiRequest("/api/auth/avatar", { method: "POST", body: formData }),
   removeAvatar: () => apiRequest("/api/auth/avatar", { method: "DELETE" }),

@@ -77,6 +77,8 @@ def share_document(doc_id: str):
     data = request.get_json(silent=True) or {}
     target_email = (data.get("email") or "").strip().lower()
     permission = (data.get("permission") or "view").strip().lower()
+    encrypted_dek = (data.get("encrypted_dek") or "").strip() or None
+    key_sender_public_key = (data.get("key_sender_public_key") or "").strip() or None
 
     if permission not in VALID_SHARE_PERMISSIONS:
         return jsonify({"error": "Permission must be 'view' or 'download'"}), 400
@@ -98,9 +100,16 @@ def share_document(doc_id: str):
         .first()
     )
 
+    if doc.is_e2ee and not existing_active and (not encrypted_dek or not key_sender_public_key):
+        return jsonify({"error": "Encrypted DEK and sender public key are required for E2EE document shares"}), 400
+
     if existing_active:
         previous_permission = existing_active.permission
         existing_active.permission = permission
+        if encrypted_dek:
+            existing_active.encrypted_dek = encrypted_dek
+        if key_sender_public_key:
+            existing_active.key_sender_public_key = key_sender_public_key
         existing_active.updated_at = datetime.now(timezone.utc)
         share_obj = existing_active
         status_code = 200
@@ -116,6 +125,8 @@ def share_document(doc_id: str):
             granted_by_user_id=user.id,
             permission=permission,
             share_token=secrets.token_urlsafe(32),
+            encrypted_dek=encrypted_dek,
+            key_sender_public_key=key_sender_public_key,
         )
         db.session.add(share_obj)
         db.session.flush()
@@ -294,6 +305,9 @@ def create_share_link(doc_id: str):
         return jsonify({"error": "Permission must be 'view' or 'download'"}), 400
 
     label = (data.get("label") or "").strip()[:120] or None
+    encrypted_dek = (data.get("encrypted_dek") or "").strip() or None
+    if doc.is_e2ee and not encrypted_dek:
+        return jsonify({"error": "Encrypted DEK is required for E2EE document share links"}), 400
 
     link = DocumentShareLink(
         document_id=doc.id,
@@ -301,6 +315,7 @@ def create_share_link(doc_id: str):
         label=label,
         permission=permission,
         link_token=secrets.token_urlsafe(32),
+        encrypted_dek=encrypted_dek,
     )
     db.session.add(link)
     db.session.flush()
@@ -408,30 +423,30 @@ def _resolve_active_token(token: str, user: User):
     if share:
         doc = db.session.get(Document, share.document_id)
         if not doc:
-            return None, None, "user_share", "document_not_found"
+            return None, None, "user_share", None, "document_not_found"
         if share.shared_with_user_id != user.id and doc.owner_id != user.id:
-            return doc, None, "user_share", "token_belongs_to_another_user"
+            return doc, None, "user_share", share, "token_belongs_to_another_user"
         if share.revoked_at is not None:
-            return doc, None, "user_share", "share_token_revoked"
-        return doc, share.permission, "user_share", None
+            return doc, None, "user_share", share, "share_token_revoked"
+        return doc, share.permission, "user_share", share, None
 
     link = DocumentShareLink.query.filter_by(link_token=token).first()
     if link:
         doc = db.session.get(Document, link.document_id)
         if not doc:
-            return None, None, "share_link", "document_not_found"
+            return None, None, "share_link", None, "document_not_found"
         if link.revoked_at is not None:
-            return doc, None, "share_link", "share_link_revoked"
-        return doc, link.permission, "share_link", None
+            return doc, None, "share_link", link, "share_link_revoked"
+        return doc, link.permission, "share_link", link, None
 
-    return None, None, "share_token", "invalid_share_token"
+    return None, None, "share_token", None, "invalid_share_token"
 
 
 @shares_bp.route("/api/shares/<share_token>", methods=["GET"])
 @require_auth
 def resolve_share_token(share_token: str):
     user = g.current_user
-    doc, effective_perm, token_kind, err = _resolve_active_token(share_token, user)
+    doc, effective_perm, token_kind, token_obj, err = _resolve_active_token(share_token, user)
     if err:
         if doc:
             record_audit_event(
@@ -449,6 +464,10 @@ def resolve_share_token(share_token: str):
     payload = doc.to_dict()
     payload["permission"] = effective_perm
     payload["share_token"] = share_token
+    if token_obj is not None:
+        payload["encrypted_dek"] = token_obj.encrypted_dek
+        if hasattr(token_obj, "key_sender_public_key"):
+            payload["key_sender_public_key"] = token_obj.key_sender_public_key
     return jsonify({"document": payload}), 200
 
 
@@ -456,7 +475,7 @@ def resolve_share_token(share_token: str):
 @require_auth
 def view_via_share_token(share_token: str):
     user = g.current_user
-    doc, effective_perm, token_kind, err = _resolve_active_token(share_token, user)
+    doc, effective_perm, token_kind, _token_obj, err = _resolve_active_token(share_token, user)
     if err:
         if doc:
             record_audit_event(
@@ -471,7 +490,11 @@ def view_via_share_token(share_token: str):
             )
         return jsonify({"error": "Share link is revoked or unauthorized"}), 403
 
-    served_mime = doc.mime_type if is_safe_inline_mime(doc.mime_type) else "text/plain; charset=utf-8"
+    served_mime = (
+        "application/octet-stream"
+        if doc.is_e2ee
+        else (doc.mime_type if is_safe_inline_mime(doc.mime_type) else "text/plain; charset=utf-8")
+    )
     resp = build_stored_file_response(
         doc.storage_filename,
         mimetype=served_mime,
@@ -501,7 +524,7 @@ def view_via_share_token(share_token: str):
 @require_auth
 def download_via_share_token(share_token: str):
     user = g.current_user
-    doc, effective_perm, token_kind, err = _resolve_active_token(share_token, user)
+    doc, effective_perm, token_kind, _token_obj, err = _resolve_active_token(share_token, user)
     if err:
         if doc:
             record_audit_event(

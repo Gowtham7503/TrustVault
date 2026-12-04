@@ -20,6 +20,20 @@ def init_database_and_triggers(app) -> None:
                         """
                     )
                 )
+                for col_ddl in (
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS public_key TEXT",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS encrypted_private_key TEXT",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS key_salt VARCHAR(64)",
+                    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS is_e2ee BOOLEAN NOT NULL DEFAULT FALSE",
+                    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS encryption_alg VARCHAR(40)",
+                    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS encryption_iv VARCHAR(64)",
+                    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS owner_wrapped_dek TEXT",
+                    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS plaintext_sha256 VARCHAR(64)",
+                    "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS encrypted_dek TEXT",
+                    "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS key_sender_public_key TEXT",
+                    "ALTER TABLE document_share_links ADD COLUMN IF NOT EXISTS encrypted_dek TEXT",
+                ):
+                    conn.execute(text(col_ddl))
                 conn.execute(
                     text(
                         """
@@ -71,6 +85,34 @@ def init_database_and_triggers(app) -> None:
                     conn.execute(
                         text("ALTER TABLE documents ADD COLUMN folder_id VARCHAR(36)")
                     )
+                extra_cols = {
+                    "users": [
+                        ("public_key", "TEXT"),
+                        ("encrypted_private_key", "TEXT"),
+                        ("key_salt", "VARCHAR(64)"),
+                    ],
+                    "documents": [
+                        ("is_e2ee", "BOOLEAN NOT NULL DEFAULT 0"),
+                        ("encryption_alg", "VARCHAR(40)"),
+                        ("encryption_iv", "VARCHAR(64)"),
+                        ("owner_wrapped_dek", "TEXT"),
+                        ("plaintext_sha256", "VARCHAR(64)"),
+                    ],
+                    "document_shares": [
+                        ("encrypted_dek", "TEXT"),
+                        ("key_sender_public_key", "TEXT"),
+                    ],
+                    "document_share_links": [
+                        ("encrypted_dek", "TEXT"),
+                    ],
+                }
+                for tbl, col_defs in extra_cols.items():
+                    existing_cols = {
+                        row[1] for row in conn.execute(text(f"PRAGMA table_info({tbl})")).fetchall()
+                    }
+                    for col_name, col_type in col_defs:
+                        if col_name not in existing_cols:
+                            conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col_name} {col_type}"))
                 conn.execute(
                     text(
                         """

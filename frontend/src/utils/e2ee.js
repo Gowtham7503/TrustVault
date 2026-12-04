@@ -1,0 +1,391 @@
+/**
+ * TrustVault client-side End-to-End Encryption (WebCrypto API).
+ * Workflow: Original file -> AES-256-GCM using unique 256-bit DEK -> Encrypted file.
+ */
+
+const PBKDF2_ITERATIONS = 310000;
+const CHUNK_SIZE = 0x8000;
+
+export function isWebCryptoAvailable() {
+  return typeof window !== "undefined" && Boolean(window.crypto?.subtle);
+}
+
+export function bytesToBase64(bytes) {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let binary = "";
+  for (let i = 0; i < arr.length; i += CHUNK_SIZE) {
+    binary += String.fromCharCode(...arr.subarray(i, i + CHUNK_SIZE));
+  }
+  return btoa(binary);
+}
+
+export function base64ToBytes(b64) {
+  const binary = atob(b64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+export function bytesToBase64Url(bytes) {
+  return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+export function base64UrlToBytes(str) {
+  const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (str.length % 4)) % 4);
+  return base64ToBytes(padded);
+}
+
+export async function sha256Hex(buffer) {
+  const digest = await crypto.subtle.digest("SHA-256", buffer);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function derivePasswordKek(password, saltBytes) {
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveKey"]
+  );
+  return crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: saltBytes,
+      iterations: PBKDF2_ITERATIONS,
+      hash: "SHA-256",
+    },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function deriveEcdhAesKey(myPrivateKey, peerPublicKeyJson) {
+  const peerJwk = typeof peerPublicKeyJson === "string" ? JSON.parse(peerPublicKeyJson) : peerPublicKeyJson;
+  const peerPub = await crypto.subtle.importKey(
+    "jwk",
+    peerJwk,
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    []
+  );
+  return crypto.subtle.deriveKey(
+    { name: "ECDH", public: peerPub },
+    myPrivateKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+/** Generate a per-user ECDH P-256 keypair and wrap the private key with a PBKDF2 password KEK. */
+export async function createUserKeyBundle(password) {
+  const keyPair = await crypto.subtle.generateKey(
+    { name: "ECDH", namedCurve: "P-256" },
+    true,
+    ["deriveKey", "deriveBits"]
+  );
+  const publicJwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+  const pkcs8Bytes = new Uint8Array(await crypto.subtle.exportKey("pkcs8", keyPair.privateKey));
+
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const wrapIv = crypto.getRandomValues(new Uint8Array(12));
+  const kek = await derivePasswordKek(password, salt);
+  const wrappedCipher = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: wrapIv },
+    kek,
+    pkcs8Bytes
+  );
+
+  pkcs8Bytes.fill(0);
+  return {
+    publicKeyJwkString: JSON.stringify(publicJwk),
+    encryptedPrivateKeyJson: JSON.stringify({
+      iv: bytesToBase64(wrapIv),
+      ct: bytesToBase64(wrappedCipher),
+    }),
+    keySaltB64: bytesToBase64(salt),
+    privateKey: keyPair.privateKey,
+  };
+}
+
+/** Re-wrap or unwrap the user's ECDH private key locally using their account password. */
+export async function unwrapPrivateKeyFromBundle(encryptedPrivateKeyJson, keySaltB64, password) {
+  const payload =
+    typeof encryptedPrivateKeyJson === "string"
+      ? JSON.parse(encryptedPrivateKeyJson)
+      : encryptedPrivateKeyJson;
+  const salt = base64ToBytes(keySaltB64);
+  const kek = await derivePasswordKek(password, salt);
+
+  const pkcs8Bytes = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: base64ToBytes(payload.iv) },
+    kek,
+    base64ToBytes(payload.ct)
+  );
+
+  return crypto.subtle.importKey(
+    "pkcs8",
+    pkcs8Bytes,
+    { name: "ECDH", namedCurve: "P-256" },
+    true,
+    ["deriveKey", "deriveBits"]
+  );
+}
+
+export async function exportPrivateKeyJwkString(privateKey) {
+  const jwk = await crypto.subtle.exportKey("jwk", privateKey);
+  return JSON.stringify(jwk);
+}
+
+export async function importPrivateKeyJwkString(jwkStr) {
+  const jwk = JSON.parse(jwkStr);
+  return crypto.subtle.importKey(
+    "jwk",
+    jwk,
+    { name: "ECDH", namedCurve: "P-256" },
+    true,
+    ["deriveKey", "deriveBits"]
+  );
+}
+
+/**
+ * Encrypt an original File in-browser:
+ * Original file -> AES-256-GCM using unique 256-bit DEK -> Encrypted Blob + wrapped DEK envelope.
+ */
+export async function encryptFileWithUniqueDek(file, ownerPublicKeyJson, ownerPrivateKey) {
+  if (!ownerPublicKeyJson || !ownerPrivateKey) {
+    throw new Error("Vault encryption key is locked. Unlock your vault first.");
+  }
+
+  const plainBuffer = await file.arrayBuffer();
+  const plaintextSha256 = await sha256Hex(plainBuffer);
+
+  const dekBytes = crypto.getRandomValues(new Uint8Array(32));
+  const fileIv = crypto.getRandomValues(new Uint8Array(12));
+  const dekKey = await crypto.subtle.importKey(
+    "raw",
+    dekBytes,
+    { name: "AES-GCM" },
+    false,
+    ["encrypt"]
+  );
+
+  const cipherBuffer = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: fileIv },
+    dekKey,
+    plainBuffer
+  );
+
+  const ownerWrapKey = await deriveEcdhAesKey(ownerPrivateKey, ownerPublicKeyJson);
+  const wrapIv = crypto.getRandomValues(new Uint8Array(12));
+  const wrappedDekCipher = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: wrapIv },
+    ownerWrapKey,
+    dekBytes
+  );
+  dekBytes.fill(0);
+
+  return {
+    encryptedBlob: new Blob([cipherBuffer], { type: "application/octet-stream" }),
+    ivB64: bytesToBase64(fileIv),
+    ownerWrappedDek: JSON.stringify({
+      iv: bytesToBase64(wrapIv),
+      ct: bytesToBase64(wrappedDekCipher),
+    }),
+    plaintextSha256,
+    plaintextSize: plainBuffer.byteLength,
+  };
+}
+
+export async function wrapDekForRecipient(dekBytes, senderPrivateKey, recipientPublicKeyJson) {
+  if (!recipientPublicKeyJson) {
+    throw new Error("Recipient has not initialized an end-to-end encryption key yet.");
+  }
+  const wrapKey = await deriveEcdhAesKey(senderPrivateKey, recipientPublicKeyJson);
+  const wrapIv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: wrapIv },
+    wrapKey,
+    dekBytes
+  );
+  return JSON.stringify({
+    iv: bytesToBase64(wrapIv),
+    ct: bytesToBase64(ct),
+  });
+}
+
+export async function wrapDekForShareLink(dekBytes) {
+  const linkSecret = crypto.getRandomValues(new Uint8Array(32));
+  const linkKey = await crypto.subtle.importKey(
+    "raw",
+    linkSecret,
+    { name: "AES-GCM" },
+    false,
+    ["encrypt"]
+  );
+  const wrapIv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: wrapIv },
+    linkKey,
+    dekBytes
+  );
+  const linkSecretB64Url = bytesToBase64Url(linkSecret);
+  linkSecret.fill(0);
+  return {
+    encryptedDekJson: JSON.stringify({
+      iv: bytesToBase64(wrapIv),
+      ct: bytesToBase64(ct),
+    }),
+    linkSecretB64Url,
+  };
+}
+
+export async function unwrapDocumentDek(doc, { privateKey, userPublicKey, linkSecret = "" }) {
+  if (linkSecret) {
+    if (!doc.encrypted_dek) {
+      throw new Error("Encrypted share link metadata is missing.");
+    }
+    const envelope = JSON.parse(doc.encrypted_dek);
+    const linkKeyBytes = base64UrlToBytes(linkSecret);
+    const linkKey = await crypto.subtle.importKey(
+      "raw",
+      linkKeyBytes,
+      { name: "AES-GCM" },
+      false,
+      ["decrypt"]
+    );
+    const dekBuf = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: base64ToBytes(envelope.iv) },
+      linkKey,
+      base64ToBytes(envelope.ct)
+    );
+    linkKeyBytes.fill(0);
+    return new Uint8Array(dekBuf);
+  }
+
+  if (!privateKey) {
+    throw new Error("Unlock your vault encryption key to decrypt this file.");
+  }
+
+  if (doc.encrypted_dek && doc.key_sender_public_key) {
+    const envelope = JSON.parse(doc.encrypted_dek);
+    const unwrapKey = await deriveEcdhAesKey(privateKey, doc.key_sender_public_key);
+    const dekBuf = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: base64ToBytes(envelope.iv) },
+      unwrapKey,
+      base64ToBytes(envelope.ct)
+    );
+    return new Uint8Array(dekBuf);
+  }
+
+  if (doc.owner_wrapped_dek && userPublicKey) {
+    const envelope = JSON.parse(doc.owner_wrapped_dek);
+    const unwrapKey = await deriveEcdhAesKey(privateKey, userPublicKey);
+    const dekBuf = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: base64ToBytes(envelope.iv) },
+      unwrapKey,
+      base64ToBytes(envelope.ct)
+    );
+    return new Uint8Array(dekBuf);
+  }
+
+  throw new Error("Unable to locate a decryption key for this document.");
+}
+
+export async function decryptFileBytes(cipherBuffer, ivB64, dekBytes) {
+  const dekKey = await crypto.subtle.importKey(
+    "raw",
+    dekBytes,
+    { name: "AES-GCM" },
+    false,
+    ["decrypt"]
+  );
+  return crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: base64ToBytes(ivB64) },
+    dekKey,
+    cipherBuffer
+  );
+}
+
+export function resolveSafeViewerMime(mimeType) {
+  const lowered = (mimeType || "").toLowerCase();
+  if (
+    lowered === "text/html" ||
+    lowered === "application/xhtml+xml" ||
+    lowered === "image/svg+xml"
+  ) {
+    return "text/plain; charset=utf-8";
+  }
+  if (lowered === "application/pdf" || lowered === "application/json") {
+    return lowered;
+  }
+  if (lowered.startsWith("image/") || lowered.startsWith("text/")) {
+    return mimeType;
+  }
+  return "application/octet-stream";
+}
+
+export function extractShareSecretFromHash(hashStr) {
+  if (!hashStr) return "";
+  const clean = hashStr.startsWith("#") ? hashStr.slice(1) : hashStr;
+  const params = new URLSearchParams(clean);
+  return (params.get("k") || "").trim();
+}
+
+/**
+ * Fetch from a server /download endpoint (enforcing permissions and audit logs) and,
+ * when doc.is_e2ee is true, decrypt locally with AES-256-GCM before saving.
+ */
+export async function downloadSecureDocument({
+  doc,
+  downloadUrl,
+  privateKey,
+  userPublicKey,
+  linkSecret = "",
+}) {
+  const res = await fetch(downloadUrl, { credentials: "include" });
+  if (!res.ok) {
+    const payload = await res.json().catch(() => ({}));
+    throw new Error(payload.error || `Download refused (${res.status})`);
+  }
+
+  let outputBlob;
+  if (doc.is_e2ee) {
+    const cipherBuffer = await res.arrayBuffer();
+    const dekBytes = await unwrapDocumentDek(doc, {
+      privateKey,
+      userPublicKey,
+      linkSecret,
+    });
+    try {
+      const plainBuffer = await decryptFileBytes(cipherBuffer, doc.encryption_iv, dekBytes);
+      outputBlob = new Blob([plainBuffer], {
+        type: doc.mime_type || "application/octet-stream",
+      });
+    } finally {
+      dekBytes.fill(0);
+    }
+  } else {
+    outputBlob = await res.blob();
+  }
+
+  const blobUrl = URL.createObjectURL(outputBlob);
+  try {
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = doc.original_filename || doc.title || "document";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+  }
+}
