@@ -161,6 +161,21 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we did**: Created [backend/run.py](backend/run.py) as a single-command backend runner that loads `.env`, creates the PostgreSQL database if missing, initializes all tables and append-only triggers, seeds the admin account, prints live DB status, and launches Flask on port `5000` (working from both `cd backend && python run.py` and `python backend/run.py`).
 
+### Prompt 23
+> `"so now the registration form will work right"`
+
+- **What we checked**: Verified the full registration contract between `AuthPage.jsx` (`register(fullName, email, password)`), `AuthContext.jsx` (`{ full_name, email, password }`), `POST /api/auth/register` (`backend/app/routes/auth.py`), and Supabase PostgreSQL (`users`, `sessions`, `audit_logs`), plus checked whether port `5000` / `5173` servers were running.
+
+### Prompt 24
+> `"what is audit trail section why is this used for"`
+
+- **What we did**: Explained the purpose of the Audit Trail section (proving who accessed or attempted to access confidential documents, satisfying Hard Gate **G5**), its visibility scoping (owners see events on their documents; admins see system-wide events), and its 3-layer tamper-evidence (`no edit/delete API`, SQLAlchemy immutability hooks + PostgreSQL `trg_audit_logs_immutable`, and SHA-256 hash chaining).
+
+### Prompt 25
+> `"add that cloud svg which is using as trust vault logo to favicon"`
+
+- **What we did**: Created `frontend/public/favicon.svg` featuring the TrustVault rounded indigo-blue badge with the white cloud SVG icon, linked it in `frontend/index.html`, and verified the production Vite build.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

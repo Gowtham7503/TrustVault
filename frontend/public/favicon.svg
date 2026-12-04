@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="tvFavGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4B50FF" />
+      <stop offset="100%" stop-color="#1463BD" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#tvFavGrad)" />
+  <path
+    d="M44.5 42H20.5C16.3579 42 13 38.6421 13 34.5C13 30.7204 15.7959 27.5944 19.4319 27.075C20.5313 21.8842 25.1342 18 30.65 18C36.9737 18 42.1 23.1263 42.1 29.45C42.1 29.6901 42.0926 29.9285 42.078 30.165C43.5416 30.105 44.5 30.1 44.5 30.1C47.8137 30.1 50.5 32.7863 50.5 36.1C50.5 39.3587 47.8587 42 44.5 42Z"
+    stroke="#FFFFFF"
+    stroke-width="3.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="rgba(255,255,255,0.16)"
+  />
+</svg>
