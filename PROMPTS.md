@@ -176,6 +176,11 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we did**: Created `frontend/public/favicon.svg` featuring the TrustVault rounded indigo-blue badge with the white cloud SVG icon, linked it in `frontend/index.html`, and verified the production Vite build.
 
+### Prompt 26
+> `"after login there should be a page which look similar to file manager. there should be options like create folder, upload file and the list of files which are there in the current heirarchy"`
+
+- **What we planned & built**: Added a full server-enforced hierarchical `Folder` model and `documents.folder_id` relationship (with idempotent PostgreSQL & SQLite schema upgrades for existing databases), owner-checked folder browse/create/rename/delete/move APIs, pytest coverage for cross-user folder isolation, and redesigned `/vault` into a Google Drive / Dropbox-style File Manager with sidebar tree, breadcrumbs, `+ New Folder`, `+ Upload File`, List/Grid views, and folder navigation.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

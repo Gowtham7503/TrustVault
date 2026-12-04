@@ -22,9 +22,22 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE INDEX IF NOT EXISTS ix_sessions_user_id ON sessions(user_id);
 
+CREATE TABLE IF NOT EXISTS folders (
+    id VARCHAR(36) PRIMARY KEY,
+    owner_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    parent_id VARCHAR(36) REFERENCES folders(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_folders_owner_id ON folders(owner_id);
+CREATE INDEX IF NOT EXISTS ix_folders_parent_id ON folders(parent_id);
+
 CREATE TABLE IF NOT EXISTS documents (
     id VARCHAR(36) PRIMARY KEY,
     owner_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    folder_id VARCHAR(36) REFERENCES folders(id) ON DELETE CASCADE,
     title VARCHAR(255) NOT NULL,
     original_filename VARCHAR(255) NOT NULL,
     storage_filename VARCHAR(255) NOT NULL UNIQUE,
@@ -36,6 +49,7 @@ CREATE TABLE IF NOT EXISTS documents (
 );
 
 CREATE INDEX IF NOT EXISTS ix_documents_owner_id ON documents(owner_id);
+CREATE INDEX IF NOT EXISTS ix_documents_folder_id ON documents(folder_id);
 
 CREATE TABLE IF NOT EXISTS document_shares (
     id VARCHAR(36) PRIMARY KEY,

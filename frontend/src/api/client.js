@@ -44,8 +44,21 @@ export const api = {
   uploadDocument: (formData) =>
     apiRequest("/api/documents", { method: "POST", body: formData }),
   getDocument: (id) => apiRequest(`/api/documents/${id}`),
+  updateDocument: (id, payload) =>
+    apiRequest(`/api/documents/${id}`, { method: "PATCH", body: payload }),
   deleteDocument: (id) =>
     apiRequest(`/api/documents/${id}`, { method: "DELETE" }),
+
+  browseFolder: (folderId = null) => {
+    const qs = folderId ? `?folder_id=${encodeURIComponent(folderId)}` : "";
+    return apiRequest(`/api/folders/browse${qs}`);
+  },
+  createFolder: (payload) =>
+    apiRequest("/api/folders", { method: "POST", body: payload }),
+  renameFolder: (folderId, payload) =>
+    apiRequest(`/api/folders/${folderId}`, { method: "PATCH", body: payload }),
+  deleteFolder: (folderId) =>
+    apiRequest(`/api/folders/${folderId}`, { method: "DELETE" }),
 
   listShares: (docId) => apiRequest(`/api/documents/${docId}/shares`),
   shareDocument: (docId, payload) =>

@@ -54,6 +54,56 @@ class Session(db.Model):
     user = db.relationship("User", lazy="joined")
 
 
+class Folder(db.Model):
+    __tablename__ = "folders"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_uuid)
+    owner_id = db.Column(
+        db.String(36),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    parent_id = db.Column(
+        db.String(36),
+        db.ForeignKey("folders.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    name = db.Column(db.String(120), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = db.Column(
+        db.DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+    children = db.relationship(
+        "Folder",
+        backref=db.backref("parent", remote_side=[id]),
+        cascade="all, delete-orphan",
+        lazy="dynamic",
+    )
+    documents = db.relationship(
+        "Document",
+        back_populates="folder",
+        cascade="all, delete-orphan",
+        lazy="dynamic",
+    )
+
+    def to_dict(self, include_counts: bool = False) -> dict:
+        data = {
+            "id": self.id,
+            "owner_id": self.owner_id,
+            "parent_id": self.parent_id,
+            "name": self.name,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+        if include_counts:
+            data["folder_count"] = self.children.count()
+            data["file_count"] = self.documents.count()
+        return data
+
+
 class Document(db.Model):
     __tablename__ = "documents"
 
@@ -62,6 +112,12 @@ class Document(db.Model):
         db.String(36),
         db.ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
+        index=True,
+    )
+    folder_id = db.Column(
+        db.String(36),
+        db.ForeignKey("folders.id", ondelete="CASCADE"),
+        nullable=True,
         index=True,
     )
     title = db.Column(db.String(255), nullable=False)
@@ -76,6 +132,7 @@ class Document(db.Model):
     )
 
     owner = db.relationship("User", back_populates="documents", lazy="joined")
+    folder = db.relationship("Folder", back_populates="documents", lazy="joined")
     shares = db.relationship(
         "DocumentShare",
         back_populates="document",
@@ -89,6 +146,7 @@ class Document(db.Model):
             "owner_id": self.owner_id,
             "owner_email": self.owner.email if self.owner else None,
             "owner_name": self.owner.full_name if self.owner else None,
+            "folder_id": self.folder_id,
             "title": self.title,
             "original_filename": self.original_filename,
             "mime_type": self.mime_type,

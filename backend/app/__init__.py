@@ -10,6 +10,7 @@ from .models import User
 from .routes.audit import audit_bp
 from .routes.auth import auth_bp
 from .routes.documents import documents_bp
+from .routes.folders import folders_bp
 from .routes.shares import shares_bp
 
 
@@ -53,6 +54,7 @@ def create_app(config_class=Config) -> Flask:
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(documents_bp)
+    app.register_blueprint(folders_bp)
     app.register_blueprint(shares_bp)
     app.register_blueprint(audit_bp)
 

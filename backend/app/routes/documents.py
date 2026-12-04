@@ -1,7 +1,7 @@
 import os
 from flask import Blueprint, Response, g, jsonify, request, send_file
 from ..extensions import db
-from ..models import Document, DocumentShare
+from ..models import Document, DocumentShare, Folder
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import require_auth
 from ..services.authz_service import authorize_document_access, authorize_document_manage
@@ -84,9 +84,27 @@ def upload_document():
 
     mime_type = infer_mime_type(sanitized_name, file_storage.mimetype or "")
     user = g.current_user
+    folder_id = (request.form.get("folder_id") or "").strip() or None
+
+    if folder_id:
+        target_folder = db.session.get(Folder, folder_id)
+        if not target_folder:
+            delete_stored_file(storage_filename)
+            return jsonify({"error": "Target folder not found"}), 404
+        if target_folder.owner_id != user.id:
+            delete_stored_file(storage_filename)
+            record_audit_event(
+                actor_id=user.id,
+                actor_email=user.email,
+                action="ACCESS_DENIED",
+                details={"endpoint": "upload_to_folder", "folder_id": folder_id, "ip": _client_ip()},
+                commit=True,
+            )
+            return jsonify({"error": "Only the folder owner can upload into this folder"}), 403
 
     doc = Document(
         owner_id=user.id,
+        folder_id=folder_id,
         title=title,
         original_filename=sanitized_name,
         storage_filename=storage_filename,
@@ -143,6 +161,37 @@ def get_document_metadata(doc_id: str):
         decision.effective_permission if decision.allowed else "admin_oversight"
     )
     return jsonify({"document": payload}), 200
+
+
+@documents_bp.route("/<doc_id>", methods=["PATCH"])
+@require_auth
+def update_document(doc_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    if not authorize_document_manage(user, doc):
+        return jsonify({"error": "Only the document owner or admin can modify this document"}), 403
+
+    data = request.get_json(silent=True) or {}
+    if "folder_id" in data:
+        next_folder_id = (data.get("folder_id") or "").strip() or None
+        if next_folder_id:
+            target_folder = db.session.get(Folder, next_folder_id)
+            if not target_folder:
+                return jsonify({"error": "Target folder not found"}), 404
+            if target_folder.owner_id != doc.owner_id:
+                return jsonify({"error": "Cannot move a document into another user's folder"}), 403
+        doc.folder_id = next_folder_id
+
+    if "title" in data:
+        new_title = (data.get("title") or "").strip()[:255]
+        if new_title:
+            doc.title = new_title
+
+    db.session.commit()
+    return jsonify({"document": doc.to_dict(include_share_count=True)}), 200
 
 
 @documents_bp.route("/<doc_id>/view", methods=["GET"])

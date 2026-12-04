@@ -10,6 +10,22 @@ def init_database_and_triggers(app) -> None:
         dialect = db.engine.dialect.name
 
         if dialect == "postgresql":
+            with db.engine.begin() as conn:
+                conn.execute(
+                    text(
+                        """
+                        ALTER TABLE documents
+                        ADD COLUMN IF NOT EXISTS folder_id VARCHAR(36)
+                        REFERENCES folders(id) ON DELETE CASCADE
+                        """
+                    )
+                )
+                conn.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_documents_folder_id ON documents(folder_id)"
+                    )
+                )
+
             migration_path = os.path.join(
                 os.path.dirname(__file__),
                 "..",
@@ -29,6 +45,14 @@ def init_database_and_triggers(app) -> None:
                     raw_conn.close()
         elif dialect == "sqlite":
             with db.engine.begin() as conn:
+                cols = [
+                    row[1]
+                    for row in conn.execute(text("PRAGMA table_info(documents)")).fetchall()
+                ]
+                if "folder_id" not in cols:
+                    conn.execute(
+                        text("ALTER TABLE documents ADD COLUMN folder_id VARCHAR(36)")
+                    )
                 conn.execute(
                     text(
                         """

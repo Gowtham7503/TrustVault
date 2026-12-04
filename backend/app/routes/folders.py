@@ -1,0 +1,240 @@
+from flask import Blueprint, g, jsonify, request
+from ..extensions import db
+from ..models import Document, DocumentShare, Folder
+from ..services.audit_service import record_audit_event
+from ..services.auth_service import require_auth
+from ..services.storage_service import delete_stored_file
+
+folders_bp = Blueprint("folders", __name__, url_prefix="/api/folders")
+
+
+def _client_ip() -> str:
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "")
+    return ip.split(",")[0].strip() if "," in ip else ip
+
+
+def _build_breadcrumbs(folder):
+    trail = []
+    visited = set()
+    curr = folder
+    while curr and curr.id not in visited:
+        visited.add(curr.id)
+        trail.append({"id": curr.id, "name": curr.name})
+        curr = curr.parent
+    trail.reverse()
+    return [{"id": None, "name": "My Vault"}] + trail
+
+
+def _collect_subtree_documents(folder: Folder):
+    docs = list(folder.documents.all())
+    for child in folder.children.all():
+        docs.extend(_collect_subtree_documents(child))
+    return docs
+
+
+@folders_bp.route("/browse", methods=["GET"])
+@require_auth
+def browse_hierarchy():
+    user = g.current_user
+    folder_id = (request.args.get("folder_id") or "").strip() or None
+
+    current_folder = None
+    if folder_id:
+        current_folder = db.session.get(Folder, folder_id)
+        if not current_folder:
+            return jsonify({"error": "Folder not found"}), 404
+        if current_folder.owner_id != user.id:
+            record_audit_event(
+                actor_id=user.id,
+                actor_email=user.email,
+                action="ACCESS_DENIED",
+                details={"endpoint": "browse_folder", "folder_id": folder_id, "ip": _client_ip()},
+                commit=True,
+            )
+            return jsonify({"error": "You are not authorized to access this folder"}), 403
+
+    child_folders = (
+        Folder.query.filter_by(owner_id=user.id, parent_id=folder_id)
+        .order_by(Folder.name.asc())
+        .all()
+    )
+    docs_in_folder = (
+        Document.query.filter_by(owner_id=user.id, folder_id=folder_id)
+        .order_by(Document.created_at.desc())
+        .all()
+    )
+    all_owner_folders = (
+        Folder.query.filter_by(owner_id=user.id)
+        .order_by(Folder.name.asc())
+        .all()
+    )
+
+    all_owned_docs = Document.query.filter_by(owner_id=user.id).all()
+    total_active_shares = sum(
+        d.shares.filter(DocumentShare.revoked_at.is_(None)).count()
+        for d in all_owned_docs
+    )
+    private_count = sum(
+        1
+        for d in all_owned_docs
+        if d.shares.filter(DocumentShare.revoked_at.is_(None)).count() == 0
+    )
+    inbound_shared_count = (
+        DocumentShare.query.filter_by(shared_with_user_id=user.id)
+        .filter(DocumentShare.revoked_at.is_(None))
+        .count()
+    )
+
+    return jsonify(
+        {
+            "current_folder": current_folder.to_dict(include_counts=True)
+            if current_folder
+            else None,
+            "breadcrumbs": _build_breadcrumbs(current_folder),
+            "folders": [f.to_dict(include_counts=True) for f in child_folders],
+            "documents": [d.to_dict(include_share_count=True) for d in docs_in_folder],
+            "all_folders": [f.to_dict() for f in all_owner_folders],
+            "stats": {
+                "total_owned": len(all_owned_docs),
+                "private_count": private_count,
+                "active_shares": total_active_shares,
+                "shared_with_me": inbound_shared_count,
+                "total_folders": len(all_owner_folders),
+            },
+        }
+    ), 200
+
+
+@folders_bp.route("", methods=["POST"])
+@require_auth
+def create_folder():
+    user = g.current_user
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    parent_id = (data.get("parent_id") or "").strip() or None
+
+    if not name or len(name) > 120 or "/" in name or "\\" in name:
+        return jsonify({"error": "Folder name must be 1–120 characters without slashes"}), 400
+
+    if parent_id:
+        parent = db.session.get(Folder, parent_id)
+        if not parent:
+            return jsonify({"error": "Parent folder not found"}), 404
+        if parent.owner_id != user.id:
+            record_audit_event(
+                actor_id=user.id,
+                actor_email=user.email,
+                action="ACCESS_DENIED",
+                details={"endpoint": "create_folder", "parent_id": parent_id, "ip": _client_ip()},
+                commit=True,
+            )
+            return jsonify({"error": "Only the folder owner can create subfolders"}), 403
+
+    duplicate = Folder.query.filter_by(
+        owner_id=user.id, parent_id=parent_id, name=name
+    ).first()
+    if duplicate:
+        return jsonify({"error": f'A folder named "{name}" already exists here'}), 409
+
+    folder = Folder(owner_id=user.id, parent_id=parent_id, name=name)
+    db.session.add(folder)
+    db.session.flush()
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="FOLDER_CREATE",
+        details={"folder_id": folder.id, "folder_name": folder.name, "parent_id": parent_id, "ip": _client_ip()},
+    )
+    db.session.commit()
+
+    return jsonify({"folder": folder.to_dict(include_counts=True)}), 201
+
+
+@folders_bp.route("/<folder_id>", methods=["PATCH"])
+@require_auth
+def rename_folder(folder_id: str):
+    user = g.current_user
+    folder = db.session.get(Folder, folder_id)
+    if not folder:
+        return jsonify({"error": "Folder not found"}), 404
+    if folder.owner_id != user.id and user.role != "admin":
+        return jsonify({"error": "Only the folder owner can rename it"}), 403
+
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name or len(name) > 120 or "/" in name or "\\" in name:
+        return jsonify({"error": "Folder name must be 1–120 characters without slashes"}), 400
+
+    duplicate = (
+        Folder.query.filter_by(
+            owner_id=folder.owner_id, parent_id=folder.parent_id, name=name
+        )
+        .filter(Folder.id != folder.id)
+        .first()
+    )
+    if duplicate:
+        return jsonify({"error": f'A folder named "{name}" already exists here'}), 409
+
+    old_name = folder.name
+    folder.name = name
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="FOLDER_RENAME",
+        details={"folder_id": folder.id, "old_name": old_name, "new_name": name, "ip": _client_ip()},
+    )
+    db.session.commit()
+    return jsonify({"folder": folder.to_dict(include_counts=True)}), 200
+
+
+@folders_bp.route("/<folder_id>", methods=["DELETE"])
+@require_auth
+def delete_folder(folder_id: str):
+    user = g.current_user
+    folder = db.session.get(Folder, folder_id)
+    if not folder:
+        return jsonify({"error": "Folder not found"}), 404
+    if folder.owner_id != user.id and user.role != "admin":
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="ACCESS_DENIED",
+            details={"endpoint": "delete_folder", "folder_id": folder_id, "ip": _client_ip()},
+            commit=True,
+        )
+        return jsonify({"error": "Only the folder owner or admin can delete it"}), 403
+
+    contained_docs = _collect_subtree_documents(folder)
+    storage_files = [d.storage_filename for d in contained_docs]
+
+    for d in contained_docs:
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="DELETE",
+            document_id=d.id,
+            document_title=d.title,
+            document_owner_id=d.owner_id,
+            details={"via_folder_delete": folder.id, "ip": _client_ip()},
+        )
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="FOLDER_DELETE",
+        details={
+            "folder_id": folder.id,
+            "folder_name": folder.name,
+            "deleted_documents": len(contained_docs),
+            "ip": _client_ip(),
+        },
+    )
+
+    db.session.delete(folder)
+    db.session.commit()
+
+    for sf in storage_files:
+        delete_stored_file(sf)
+
+    return jsonify({"message": "Folder and contents deleted permanently"}), 200
