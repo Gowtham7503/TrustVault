@@ -186,6 +186,11 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we did**: Removed all inline `Open`/`Rename`/`Delete`/`Preview`/`Download`/`Share`/`Move`/`Audit` buttons from both List View rows and Grid View cards in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), and implemented a viewport-clamped floating right-click context menu (`onContextMenu`) for folders (`Open`, `Rename`, `Delete`) and files (`Preview`, `Download`, `Share & Revoke`, `Move to Folder`, `Audit Trail`, `Delete`).
 
+### Prompt 28
+> `"when i opened that folder that the api architecture to the respective name too.. like if the filename is "sample" then "vault/sample" should be the end of url"`
+
+- **What we did**: Added path-based folder endpoints (`GET /api/folders/vault` and `GET /api/folders/vault/<path:folder_path>`) in [folders.py](backend/app/routes/folders.py), updated React Router to `/vault/*` in [App.jsx](frontend/src/App.jsx), and wired [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) so opening folder `sample` navigates to `/vault/sample` and requests `/api/folders/vault/sample` (with nested paths like `/vault/sample/sub` and owner-isolated lookup).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

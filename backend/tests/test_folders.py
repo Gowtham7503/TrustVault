@@ -38,8 +38,12 @@ def test_folder_hierarchy_create_upload_browse_and_delete(app):
     assert [d["title"] for d in root_browse["documents"]] == ["Root Note"]
     assert root_browse["breadcrumbs"] == [{"id": None, "name": "My Vault"}]
 
-    # Browse Q4 Reports shows full breadcrumb path and Q4 Numbers only
+    # Browse Q4 Reports via UUID and via named path /api/folders/vault/Confidential/Q4%20Reports
     sub_browse = alice.get(f"/api/folders/browse?folder_id={f2['id']}").get_json()
+    path_browse = alice.get("/api/folders/vault/Confidential/Q4%20Reports")
+    assert path_browse.status_code == 200
+    assert path_browse.get_json()["current_folder"]["id"] == f2["id"]
+    assert path_browse.get_json()["current_path"] == "Confidential/Q4 Reports"
     assert [b["name"] for b in sub_browse["breadcrumbs"]] == [
         "My Vault",
         "Confidential",
@@ -63,6 +67,7 @@ def test_folder_access_strictly_owner_only(app):
 
     # Bob cannot browse, create inside, upload into, rename, or delete Alice's folder
     assert bob.get(f"/api/folders/browse?folder_id={alice_folder['id']}").status_code == 403
+    assert bob.get("/api/folders/vault/Alice%20Private").status_code == 404
     assert (
         bob.post(
             "/api/folders",

@@ -45,6 +45,14 @@ export default function App() {
             }
           />
           <Route
+            path="/vault/*"
+            element={
+              <ProtectedRoute>
+                <VaultPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/shared"
             element={
               <ProtectedRoute>

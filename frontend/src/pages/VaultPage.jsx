@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowUp,
   ChevronRight,
@@ -65,6 +66,9 @@ function FolderTreeBranch({ nodes, parentId, depth, activeId, onSelect }) {
 }
 
 export default function VaultPage() {
+  const { "*": routePath = "" } = useParams();
+  const navigate = useNavigate();
+
   const [currentFolderId, setCurrentFolderId] = useState(null);
   const [breadcrumbs, setBreadcrumbs] = useState([{ id: null, name: "My Vault" }]);
   const [folders, setFolders] = useState([]);
@@ -134,11 +138,12 @@ export default function VaultPage() {
     setContextMenu({ x: Math.max(12, x), y: Math.max(12, y), type, item });
   };
 
-  const fetchHierarchy = useCallback(async (folderId = currentFolderId) => {
+  const fetchHierarchy = useCallback(async (pathToLoad = routePath) => {
     setLoading(true);
     setError("");
     try {
-      const data = await api.browseFolder(folderId);
+      const data = await api.browseVaultPath(pathToLoad);
+      setCurrentFolderId(data.current_folder?.id || null);
       setBreadcrumbs(data.breadcrumbs);
       setFolders(data.folders);
       setDocuments(data.documents);
@@ -149,16 +154,37 @@ export default function VaultPage() {
     } finally {
       setLoading(false);
     }
-  }, [currentFolderId]);
+  }, [routePath]);
 
   useEffect(() => {
-    fetchHierarchy(currentFolderId);
-  }, [currentFolderId, fetchHierarchy]);
+    fetchHierarchy(routePath);
+  }, [routePath, fetchHierarchy]);
 
-  const navigateToFolder = (folderId) => {
-    setSearchQuery("");
-    setCurrentFolderId(folderId || null);
-  };
+  const navigateToFolder = useCallback(
+    (folderId) => {
+      setSearchQuery("");
+      if (!folderId) {
+        navigate("/vault");
+        return;
+      }
+
+      const byId = new Map();
+      allFolders.forEach((f) => byId.set(f.id, f));
+      folders.forEach((f) => byId.set(f.id, f));
+
+      const segments = [];
+      const visited = new Set();
+      let curr = byId.get(folderId);
+      while (curr && !visited.has(curr.id)) {
+        visited.add(curr.id);
+        segments.unshift(encodeURIComponent(curr.name));
+        curr = curr.parent_id ? byId.get(curr.parent_id) : null;
+      }
+
+      navigate(segments.length > 0 ? `/vault/${segments.join("/")}` : "/vault");
+    },
+    [allFolders, folders, navigate]
+  );
 
   const parentBreadcrumb =
     breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2] : null;

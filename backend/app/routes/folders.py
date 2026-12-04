@@ -1,3 +1,4 @@
+from urllib.parse import unquote
 from flask import Blueprint, g, jsonify, request
 from ..extensions import db
 from ..models import Document, DocumentShare, Folder
@@ -32,27 +33,8 @@ def _collect_subtree_documents(folder: Folder):
     return docs
 
 
-@folders_bp.route("/browse", methods=["GET"])
-@require_auth
-def browse_hierarchy():
-    user = g.current_user
-    folder_id = (request.args.get("folder_id") or "").strip() or None
-
-    current_folder = None
-    if folder_id:
-        current_folder = db.session.get(Folder, folder_id)
-        if not current_folder:
-            return jsonify({"error": "Folder not found"}), 404
-        if current_folder.owner_id != user.id:
-            record_audit_event(
-                actor_id=user.id,
-                actor_email=user.email,
-                action="ACCESS_DENIED",
-                details={"endpoint": "browse_folder", "folder_id": folder_id, "ip": _client_ip()},
-                commit=True,
-            )
-            return jsonify({"error": "You are not authorized to access this folder"}), 403
-
+def _browse_folder_response(user, current_folder):
+    folder_id = current_folder.id if current_folder else None
     child_folders = (
         Folder.query.filter_by(owner_id=user.id, parent_id=folder_id)
         .order_by(Folder.name.asc())
@@ -85,12 +67,16 @@ def browse_hierarchy():
         .count()
     )
 
+    breadcrumbs = _build_breadcrumbs(current_folder)
+    path_segments = [c["name"] for c in breadcrumbs[1:]]
+
     return jsonify(
         {
             "current_folder": current_folder.to_dict(include_counts=True)
             if current_folder
             else None,
-            "breadcrumbs": _build_breadcrumbs(current_folder),
+            "current_path": "/".join(path_segments),
+            "breadcrumbs": breadcrumbs,
             "folders": [f.to_dict(include_counts=True) for f in child_folders],
             "documents": [d.to_dict(include_share_count=True) for d in docs_in_folder],
             "all_folders": [f.to_dict() for f in all_owner_folders],
@@ -103,6 +89,50 @@ def browse_hierarchy():
             },
         }
     ), 200
+
+
+@folders_bp.route("/browse", methods=["GET"])
+@require_auth
+def browse_hierarchy():
+    user = g.current_user
+    folder_id = (request.args.get("folder_id") or "").strip() or None
+
+    current_folder = None
+    if folder_id:
+        current_folder = db.session.get(Folder, folder_id)
+        if not current_folder:
+            return jsonify({"error": "Folder not found"}), 404
+        if current_folder.owner_id != user.id:
+            record_audit_event(
+                actor_id=user.id,
+                actor_email=user.email,
+                action="ACCESS_DENIED",
+                details={"endpoint": "browse_folder", "folder_id": folder_id, "ip": _client_ip()},
+                commit=True,
+            )
+            return jsonify({"error": "You are not authorized to access this folder"}), 403
+
+    return _browse_folder_response(user, current_folder)
+
+
+@folders_bp.route("/vault", methods=["GET"])
+@folders_bp.route("/vault/<path:folder_path>", methods=["GET"])
+@require_auth
+def browse_vault_by_path(folder_path: str = ""):
+    user = g.current_user
+    segments = [unquote(seg).strip() for seg in folder_path.split("/") if seg.strip()]
+
+    curr_folder = None
+    parent_id = None
+    for seg in segments:
+        curr_folder = Folder.query.filter_by(
+            owner_id=user.id, parent_id=parent_id, name=seg
+        ).first()
+        if not curr_folder:
+            return jsonify({"error": f'Folder "{seg}" not found'}), 404
+        parent_id = curr_folder.id
+
+    return _browse_folder_response(user, curr_folder)
 
 
 @folders_bp.route("", methods=["POST"])

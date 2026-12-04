@@ -53,6 +53,16 @@ export const api = {
     const qs = folderId ? `?folder_id=${encodeURIComponent(folderId)}` : "";
     return apiRequest(`/api/folders/browse${qs}`);
   },
+  browseVaultPath: (folderPath = "") => {
+    const clean = (folderPath || "").replace(/^\/+|\/+$/g, "");
+    if (!clean) return apiRequest("/api/folders/vault");
+    const encoded = clean
+      .split("/")
+      .filter(Boolean)
+      .map((seg) => encodeURIComponent(decodeURIComponent(seg)))
+      .join("/");
+    return apiRequest(`/api/folders/vault/${encoded}`);
+  },
   createFolder: (payload) =>
     apiRequest("/api/folders", { method: "POST", body: payload }),
   renameFolder: (folderId, payload) =>
