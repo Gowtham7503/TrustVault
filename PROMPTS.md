@@ -245,6 +245,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   3. Fixed [AuthPage.jsx](frontend/src/pages/AuthPage.jsx) so clicking `Create account` / `Have an account?` preserves `?next=/shared/<token>` across login and registration, shows a prompt explaining account sign-in/signup is needed to view the shared link, and auto-opens the secure document viewer in [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx) upon return.
   4. Added automated backend tests in [test_share_links.py](backend/tests/test_share_links.py) verifying link-only isolation, permission enforcement (`view` vs `download`), immediate revocation, and newly registered users accessing shared links.
 
+### Prompt 36
+> `"i kept view only but it goes with including download"`
+
+- **What went wrong & what we fixed**:
+  - `_resolve_active_token` in [shares.py](backend/app/routes/shares.py) previously overrode the link's permission with `"owner"` whenever `doc.owner_id == user.id`. As a result, opening a `"View Only"` share link while signed in as the file owner enabled `Can Download` and the download button in [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx) and [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx).
+  - Updated `_resolve_active_token` so share tokens strictly enforce `link.permission` / `share.permission` (`view` vs `download`) regardless of who opens the link, and added a test assertion in [test_share_links.py](backend/tests/test_share_links.py).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

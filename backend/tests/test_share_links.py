@@ -45,6 +45,12 @@ def test_file_share_link_lifecycle_isolation_and_permissions(app):
     assert anon.get(f"/api/shares/{token}").status_code == 401
     assert anon.get(f"/api/shares/{token}/view").status_code == 401
 
+    # Even when the owner previews their own view-only share link, it enforces view-only (no download)
+    owner_preview = alice.get(f"/api/shares/{token}")
+    assert owner_preview.status_code == 200
+    assert owner_preview.get_json()["document"]["permission"] == "view"
+    assert alice.get(f"/api/shares/{token}/download").status_code == 403
+
     # Person without the link (or trying direct ID endpoints) still cannot access doc1 or doc2
     assert other.get(f"/api/documents/{doc1_id}").status_code == 403
     assert other.get(f"/api/documents/{doc1_id}/view").status_code == 403

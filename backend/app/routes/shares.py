@@ -413,8 +413,7 @@ def _resolve_active_token(token: str, user: User):
             return doc, None, "user_share", "token_belongs_to_another_user"
         if share.revoked_at is not None:
             return doc, None, "user_share", "share_token_revoked"
-        perm = "owner" if doc.owner_id == user.id else share.permission
-        return doc, perm, "user_share", None
+        return doc, share.permission, "user_share", None
 
     link = DocumentShareLink.query.filter_by(link_token=token).first()
     if link:
@@ -423,8 +422,7 @@ def _resolve_active_token(token: str, user: User):
             return None, None, "share_link", "document_not_found"
         if link.revoked_at is not None:
             return doc, None, "share_link", "share_link_revoked"
-        perm = "owner" if doc.owner_id == user.id else link.permission
-        return doc, perm, "share_link", None
+        return doc, link.permission, "share_link", None
 
     return None, None, "share_token", "invalid_share_token"
 
