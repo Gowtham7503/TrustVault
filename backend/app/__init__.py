@@ -1,6 +1,7 @@
 import os
 from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
+from sqlalchemy import text
 from werkzeug.security import generate_password_hash
 from .config import Config
 from .db_migrate import init_database_and_triggers
@@ -69,6 +70,28 @@ def create_app(config_class=Config) -> Flask:
                 "database": db.engine.dialect.name,
             }
         ), 200
+
+    @app.route("/test-db", methods=["GET"])
+    def test_db():
+        try:
+            result = db.session.execute(text("SELECT 1")).scalar()
+            if result == 1:
+                dialect = db.engine.dialect.name
+                return jsonify(
+                    {
+                        "status": "success",
+                        "message": (
+                            "PostgreSQL connected!"
+                            if dialect == "postgresql"
+                            else f"{dialect} connected!"
+                        ),
+                        "database": "PostgreSQL" if dialect == "postgresql" else dialect,
+                    }
+                ), 200
+            return jsonify({"status": "error", "message": "Unexpected query result"}), 500
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"status": "error", "message": str(e)}), 500
 
     @app.errorhandler(413)
     def file_too_large(_err):
