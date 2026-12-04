@@ -141,6 +141,26 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   2. Pointed [backend/.env](backend/.env) to the running local PostgreSQL server (`localhost:5432/trustvault`), keeping the Supabase IPv4 Session Pooler template commented for cloud deployment.
   3. Verified all 5 tables (`users`, `sessions`, `documents`, `document_shares`, `audit_logs`), the seeded admin (`admin@trustvault.local`), hash-chain verification (`valid: True`), and that the PostgreSQL trigger `trg_audit_logs_immutable` blocks `DELETE` on `audit_logs`.
 
+### Prompt 19
+> `"check whether the data base is connected or not"`
+
+- **What we verified**: Ran `python init_db.py` and probed Flask's `/api/health` endpoint; confirmed `postgresql` dialect connected to database `trustvault`, all 5 tables present, `trg_audit_logs_immutable` active, `1` seeded user, and `/api/health` returning `200 {'database': 'postgresql', 'status': 'ok'}`.
+
+### Prompt 20
+> `"@app.route("/test-db", methods=["GET"]) ... add this to add.py"`
+
+- **What we checked & did**: Noted `add.py` does not exist in `backend/` (our Flask app factory lives in `backend/app/__init__.py`), added the `/test-db` route inside `create_app()` in `backend/app/__init__.py` executing `SELECT 1` with `db.session.rollback()` on error, and verified it against PostgreSQL and `pytest`.
+
+### Prompt 21
+> `"the data base is not connected i need to connect with postgreesql tell me what to do"`
+
+- **What we checked**: Probed the running Flask server directly on `http://127.0.0.1:5000/test-db` and `http://127.0.0.1:5000/api/health`, confirming Flask IS connected to local PostgreSQL (`trustvault` database on `localhost:5432`). Explained the three reasons it can appear disconnected (looking at `postgres` DB instead of `trustvault` in pgAdmin, looking at Supabase Cloud before switching to Supabase's IPv4 Session Pooler URI, or opening `:5173/test-db` instead of `:5000/test-db`).
+
+### Prompt 22
+> `"can you make whole backend work on single command i.e python run.py"`
+
+- **What we did**: Created [backend/run.py](backend/run.py) as a single-command backend runner that loads `.env`, creates the PostgreSQL database if missing, initializes all tables and append-only triggers, seeds the admin account, prints live DB status, and launches Flask on port `5000` (working from both `cd backend && python run.py` and `python backend/run.py`).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
