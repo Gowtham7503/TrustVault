@@ -125,6 +125,22 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   2. Local `main` (`72e4362`) had diverged from `origin/main` (`1f172a0 Initial commit`), blocking normal `git push`.
 - **What we fixed**: Removed the nested `backend/.git`, reset local `main` cleanly onto `origin/main` (`git reset --mixed origin/main`) preserving all working files, verified `.gitignore` excludes `.env`, `__pycache__/`, and `node_modules/`, staged all `backend/` and `frontend/` files cleanly, committed, and pushed `main` to `origin`.
 
+### Prompt 17
+> `"connect flask to postgreesql"`
+
+- **Problems found & fixed**:
+  1. `backend/app/config.py` did not call `load_dotenv()` directly (relying only on `wsgi.py`), so starting Flask via `flask run` or importing `create_app()` directly would miss `backend/.env` and silently fall back to SQLite. Added `load_dotenv()` at the top of `config.py`.
+  2. The `DATABASE_URL` password in `backend/.env` contained an unescaped `@` symbol, breaking RFC-3986 URI parsing; percent-encoded `@` as `%40` in `backend/.env` and added defensive `@` escaping + automatic `sslmode=require` for Supabase URLs in `_normalize_database_url()` inside `backend/app/config.py`.
+  3. Diagnosed why `db.hbzxojqfkysiwtngjshv.supabase.co` failed to connect: Supabase's direct `db.*` host is IPv6-only (`AAAA` record `2406:da14:25a:5802:0:dfe5:2c8c:8068`, no `A` record) and the local network has no IPv6 route (`WSAENETUNREACH` 10051). Documented switching to Supabase's IPv4-compatible **Session Pooler** URI (`aws-0-<region>.pooler.supabase.com:5432`) or using local PostgreSQL on `localhost:5432`.
+
+### Prompt 18
+> `"now create in database to store all the users data in the tables"`
+
+- **What we did**:
+  1. Created [backend/init_db.py](backend/init_db.py) to automatically ensure the target PostgreSQL database (`trustvault`) exists, run schema creation, install PostgreSQL append-only triggers, and seed the admin account.
+  2. Pointed [backend/.env](backend/.env) to the running local PostgreSQL server (`localhost:5432/trustvault`), keeping the Supabase IPv4 Session Pooler template commented for cloud deployment.
+  3. Verified all 5 tables (`users`, `sessions`, `documents`, `document_shares`, `audit_logs`), the seeded admin (`admin@trustvault.local`), hash-chain verification (`valid: True`), and that the PostgreSQL trigger `trg_audit_logs_immutable` blocks `DELETE` on `audit_logs`.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

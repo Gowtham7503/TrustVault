@@ -1,11 +1,37 @@
 import os
 from datetime import timedelta
+from dotenv import load_dotenv
+
+_BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+load_dotenv(os.path.join(_BASE_DIR, ".env"))
 
 
 def _normalize_database_url(url: str) -> str:
-    """Normalize postgres:// URLs (used by some PaaS providers) to postgresql://."""
+    """Normalize postgres:// URLs, encode unescaped '@' in passwords, and enforce SSL on Supabase."""
     if url.startswith("postgres://"):
-        return url.replace("postgres://", "postgresql://", 1)
+        url = url.replace("postgres://", "postgresql://", 1)
+
+    if "://" in url:
+        scheme, rest = url.split("://", 1)
+        if "/" in rest:
+            authority, path_and_query = rest.split("/", 1)
+            suffix = "/" + path_and_query
+        else:
+            authority, suffix = rest, ""
+
+        if authority.count("@") > 1:
+            creds, host_part = authority.rsplit("@", 1)
+            if ":" in creds:
+                user, password = creds.split(":", 1)
+                creds = f"{user}:{password.replace('@', '%40')}"
+            authority = f"{creds}@{host_part}"
+
+        url = f"{scheme}://{authority}{suffix}"
+
+    if ("supabase.co" in url or "supabase.com" in url) and "sslmode=" not in url:
+        sep = "&" if "?" in url else "?"
+        url = f"{url}{sep}sslmode=require"
+
     return url
 
 
@@ -19,7 +45,7 @@ class Config:
         "pool_pre_ping": True,
     }
 
-    BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    BASE_DIR = _BASE_DIR
     UPLOAD_DIR = os.path.abspath(
         os.environ.get("UPLOAD_DIR", os.path.join(BASE_DIR, "uploads"))
     )
