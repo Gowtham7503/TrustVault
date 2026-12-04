@@ -219,7 +219,7 @@ export default function VaultPage() {
       setNewFolderName("");
       setNewFolderOpen(false);
       setNotice("Folder created in current hierarchy.");
-      await fetchHierarchy(currentFolderId);
+      await fetchHierarchy();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -237,7 +237,7 @@ export default function VaultPage() {
       setRenameTarget(null);
       setRenameValue("");
       setNotice("Folder renamed.");
-      await fetchHierarchy(currentFolderId);
+      await fetchHierarchy();
     } catch (err) {
       setError(err.message);
     }
@@ -256,7 +256,7 @@ export default function VaultPage() {
     try {
       await api.deleteFolder(folder.id);
       setNotice(`Folder "${folder.name}" deleted.`);
-      await fetchHierarchy(currentFolderId);
+      await fetchHierarchy();
     } catch (err) {
       setError(err.message);
     }
@@ -281,7 +281,7 @@ export default function VaultPage() {
       setNotice(
         `"${customTitle.trim() || file.name}" uploaded privately into current folder.`
       );
-      await fetchHierarchy(currentFolderId);
+      await fetchHierarchy();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -311,7 +311,7 @@ export default function VaultPage() {
     try {
       await api.deleteDocument(doc.id);
       setNotice(`"${doc.title}" deleted. Audit trail preserved.`);
-      await fetchHierarchy(currentFolderId);
+      await fetchHierarchy();
     } catch (err) {
       setError(err.message);
     }
@@ -328,7 +328,7 @@ export default function VaultPage() {
       });
       setMoveDoc(null);
       setNotice(`Moved "${moveDoc.title}" cleanly.`);
-      await fetchHierarchy(currentFolderId);
+      await fetchHierarchy();
     } catch (err) {
       setError(err.message);
     }
@@ -921,7 +921,7 @@ export default function VaultPage() {
         <ShareModal
           doc={shareDoc}
           onClose={() => setShareDoc(null)}
-          onUpdated={() => fetchHierarchy(currentFolderId)}
+          onUpdated={() => fetchHierarchy()}
         />
       )}
 

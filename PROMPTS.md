@@ -190,6 +190,7 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 > `"when i opened that folder that the api architecture to the respective name too.. like if the filename is "sample" then "vault/sample" should be the end of url"`
 
 - **What we did**: Added path-based folder endpoints (`GET /api/folders/vault` and `GET /api/folders/vault/<path:folder_path>`) in [folders.py](backend/app/routes/folders.py), updated React Router to `/vault/*` in [App.jsx](frontend/src/App.jsx), and wired [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) so opening folder `sample` navigates to `/vault/sample` and requests `/api/folders/vault/sample` (with nested paths like `/vault/sample/sub` and owner-isolated lookup).
+- **Bug caught & fixed**: After switching `fetchHierarchy` to load by `routePath`, seven mutation callbacks (`handleCreateFolder`, `handleRenameFolder`, `handleDeleteFolder`, `performFileUpload`, `handleDeleteDoc`, `handleMoveDocSubmit`, and `ShareModal.onUpdated`) still passed `currentFolderId` (a UUID) into `fetchHierarchy(currentFolderId)`, which would have queried `/api/folders/vault/<uuid>` (`404`). Updated all seven to `fetchHierarchy()` so refreshes re-fetch the active named path.
 
 ---
 
