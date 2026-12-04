@@ -366,30 +366,42 @@ export default function AppShell({
             {sidebarTree && <div className="drive-tree-container">{sidebarTree}</div>}
           </nav>
 
-          {sidebarStats && (
-            <div className="drive-storage-box">
-              <div className="drive-storage-title">
-                <Cloud size={15} />
-                <span>Vault Security</span>
+          {sidebarStats && (() => {
+            const usedBytes = sidebarStats.used_bytes || 0;
+            const quotaBytes = sidebarStats.quota_bytes || 100 * 1024 * 1024;
+            const maxFileBytes = sidebarStats.max_file_bytes || 10 * 1024 * 1024;
+            const pct = Math.min(100, Math.round((usedBytes / quotaBytes) * 100));
+            const fmtSize = (bytes) => {
+              if (bytes <= 0) return "0 MB";
+              if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+              return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+            };
+            const quotaMb = Math.round(quotaBytes / (1024 * 1024));
+            const maxFileMb = Math.round(maxFileBytes / (1024 * 1024));
+            return (
+              <div className="drive-storage-box">
+                <div className="drive-storage-title">
+                  <Cloud size={15} />
+                  <span>Storage</span>
+                </div>
+                <div className="drive-storage-bar">
+                  <div
+                    className="drive-storage-fill"
+                    style={{
+                      width: `${pct}%`,
+                      background: pct >= 90 ? "#dc2626" : undefined,
+                    }}
+                  />
+                </div>
+                <div className="drive-storage-meta">
+                  {fmtSize(usedBytes)} of {quotaMb} MB used
+                  <div style={{ marginTop: 2 }}>
+                    Max {maxFileMb} MB/file &middot; {sidebarStats.total_owned} files
+                  </div>
+                </div>
               </div>
-              <div className="drive-storage-bar">
-                <div
-                  className="drive-storage-fill"
-                  style={{
-                    width: `${
-                      sidebarStats.total_owned > 0
-                        ? Math.round((sidebarStats.private_count / sidebarStats.total_owned) * 100)
-                        : 100
-                    }%`,
-                  }}
-                />
-              </div>
-              <div className="drive-storage-meta">
-                {sidebarStats.total_owned} files &middot; {sidebarStats.total_folders} folders &middot;{" "}
-                {sidebarStats.private_count} private
-              </div>
-            </div>
-          )}
+            );
+          })()}
         </aside>
 
         <main className="drive-main-card">{children}</main>

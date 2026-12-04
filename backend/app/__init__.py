@@ -97,7 +97,8 @@ def create_app(config_class=Config) -> Flask:
 
     @app.errorhandler(413)
     def file_too_large(_err):
-        return jsonify({"error": "File exceeds maximum allowed upload size (25 MB)"}), 413
+        max_mb = max(1, app.config.get("MAX_FILE_BYTES", 10 * 1024 * 1024) // (1024 * 1024))
+        return jsonify({"error": f"File exceeds maximum allowed upload size ({max_mb} MB)"}), 413
 
     if app.config.get("SERVE_FRONTEND"):
         dist_dir = app.config["FRONTEND_DIST_DIR"]

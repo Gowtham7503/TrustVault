@@ -4,7 +4,7 @@ from ..extensions import db
 from ..models import Document, DocumentShare, Folder
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import require_auth
-from ..services.storage_service import delete_stored_file
+from ..services.storage_service import delete_stored_file, get_user_storage_summary
 
 folders_bp = Blueprint("folders", __name__, url_prefix="/api/folders")
 
@@ -73,6 +73,7 @@ def _browse_folder_response(user, current_folder):
 
     breadcrumbs = _build_breadcrumbs(current_folder)
     path_segments = [c["name"] for c in breadcrumbs[1:]]
+    storage_summary = get_user_storage_summary(user.id)
 
     return jsonify(
         {
@@ -91,6 +92,7 @@ def _browse_folder_response(user, current_folder):
                 "active_shares": total_active_shares,
                 "shared_with_me": inbound_shared_count,
                 "total_folders": len(all_owner_folders),
+                **storage_summary,
             },
         }
     ), 200

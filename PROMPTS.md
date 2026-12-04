@@ -211,6 +211,15 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we built**: Removed the `Shared with me` and `Audit Trail` navigation links from the left `.drive-nav` sidebar in [AppShell.jsx](frontend/src/components/AppShell.jsx), keeping them accessible inside the profile overlay dropdown menu.
 
+### Prompt 32
+> `"now i added storage and i kept limit one user can only store files upto 100mb that's it. each file limit is just 10mb."`
+
+- **What we built**:
+  1. Enforced a strict **10 MB per-file upload limit** (`MAX_FILE_BYTES = 10 * 1024 * 1024`) and **100 MB per-user total storage quota** (`MAX_USER_STORAGE_BYTES = 100 * 1024 * 1024`) across backend upload validation ([config.py](backend/app/config.py), [storage_service.py](backend/app/services/storage_service.py), [documents.py](backend/app/routes/documents.py), [__init__.py](backend/app/__init__.py)) and Nginx proxy limits ([nginx.conf](frontend/nginx.conf)).
+  2. Added Supabase Storage bucket integration (`TrustVault Files`) in [storage_service.py](backend/app/services/storage_service.py) with automatic `SUPABASE_URL` dashboard-to-API normalization and seamless local-disk fallback/compatibility, plus per-user storage usage stats in `/api/folders/browse` & `/api/folders/vault/*` ([folders.py](backend/app/routes/folders.py)).
+  3. Updated [AppShell.jsx](frontend/src/components/AppShell.jsx) `.drive-storage-box` to show live storage usage (`X of 100 MB used` + `10 MB max per file`) and added client-side pre-checks + updated modal labels in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx).
+  4. Added automated quota and file-size limit tests in [test_storage_limits.py](backend/tests/test_storage_limits.py).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

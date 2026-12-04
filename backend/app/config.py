@@ -1,9 +1,19 @@
 import os
+import re
 from datetime import timedelta
 from dotenv import load_dotenv
 
 _BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 load_dotenv(os.path.join(_BASE_DIR, ".env"))
+
+
+def _normalize_supabase_url(url: str) -> str:
+    """Convert Supabase dashboard project links into the project API origin."""
+    cleaned = (url or "").strip().rstrip("/")
+    match = re.match(r"^https?://supabase\.com/dashboard/project/([a-z0-9-]+)", cleaned)
+    if match:
+        return f"https://{match.group(1)}.supabase.co"
+    return cleaned
 
 
 def _normalize_database_url(url: str) -> str:
@@ -49,7 +59,20 @@ class Config:
     UPLOAD_DIR = os.path.abspath(
         os.environ.get("UPLOAD_DIR", os.path.join(BASE_DIR, "uploads"))
     )
-    MAX_CONTENT_LENGTH = int(os.environ.get("MAX_UPLOAD_BYTES", 25 * 1024 * 1024))  # 25 MB
+    MAX_FILE_BYTES = int(os.environ.get("MAX_FILE_BYTES", 10 * 1024 * 1024))  # 10 MB per file
+    MAX_USER_STORAGE_BYTES = int(
+        os.environ.get("MAX_USER_STORAGE_BYTES", 100 * 1024 * 1024)
+    )  # 100 MB per user
+    # Allow 1 MB headroom for multipart/form-data headers so exact 10 MB files pass Flask pre-parsing
+    MAX_CONTENT_LENGTH = int(
+        os.environ.get("MAX_UPLOAD_BYTES", MAX_FILE_BYTES + 1024 * 1024)
+    )
+
+    SUPABASE_URL = _normalize_supabase_url(os.environ.get("SUPABASE_URL", ""))
+    SUPABASE_SECRET_KEY = (os.environ.get("SUPABASE_SECRET_KEY") or "").strip()
+    SUPABASE_STORAGE_BUCKET = (
+        os.environ.get("SUPABASE_STORAGE_BUCKET") or "TrustVault Files"
+    ).strip()
 
     SESSION_COOKIE_NAME = "trustvault_session"
     SESSION_TTL_HOURS = int(os.environ.get("SESSION_TTL_HOURS", 24))
@@ -78,3 +101,5 @@ class TestConfig(Config):
     COOKIE_SAMESITE = "Lax"
     SEED_ADMIN_EMAIL = ""
     SEED_ADMIN_PASSWORD = ""
+    SUPABASE_URL = ""
+    SUPABASE_SECRET_KEY = ""

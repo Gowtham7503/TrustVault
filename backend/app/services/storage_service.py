@@ -1,16 +1,92 @@
 import hashlib
 import mimetypes
 import os
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
-from typing import Tuple
-from flask import current_app
+from typing import Dict, Optional, Tuple
+from flask import Response, current_app, send_file
+from sqlalchemy import func
 from werkzeug.utils import secure_filename
+from ..extensions import db
 
 ALLOWED_INLINE_MIME_PREFIXES = ("image/", "text/")
 ALLOWED_INLINE_MIMES = {
     "application/pdf",
     "application/json",
 }
+SUPABASE_STORAGE_PREFIX = "supabase://"
+
+
+class FileTooLargeError(ValueError):
+    """Raised when a single uploaded file exceeds MAX_FILE_BYTES."""
+
+
+class StorageQuotaExceededError(ValueError):
+    """Raised when uploading a file would exceed MAX_USER_STORAGE_BYTES."""
+
+
+def _format_mb(num_bytes: int) -> str:
+    return f"{num_bytes / (1024 * 1024):.2f}"
+
+
+def get_user_used_storage_bytes(user_id: str) -> int:
+    """Return total stored document bytes currently owned by a user."""
+    from ..models import Document
+
+    total = (
+        db.session.query(func.coalesce(func.sum(Document.size_bytes), 0))
+        .filter(Document.owner_id == user_id)
+        .scalar()
+    )
+    return int(total or 0)
+
+
+def _supabase_storage_configured() -> bool:
+    if current_app.config.get("TESTING"):
+        return False
+    url = (current_app.config.get("SUPABASE_URL") or "").strip()
+    bucket = (current_app.config.get("SUPABASE_STORAGE_BUCKET") or "").strip()
+    key = (current_app.config.get("SUPABASE_SECRET_KEY") or "").strip()
+    # Supabase Storage REST expects either a service_role JWT (eyJ...) or sb_secret_... key.
+    return bool(url and bucket and (key.startswith("eyJ") or key.startswith("sb_secret_")))
+
+
+def get_user_storage_summary(user_id: str) -> Dict[str, object]:
+    """Return storage usage, quota, and per-file limit metadata for a user."""
+    used = get_user_used_storage_bytes(user_id)
+    quota = int(current_app.config.get("MAX_USER_STORAGE_BYTES", 100 * 1024 * 1024))
+    max_file = int(current_app.config.get("MAX_FILE_BYTES", 10 * 1024 * 1024))
+    return {
+        "used_bytes": used,
+        "quota_bytes": quota,
+        "max_file_bytes": max_file,
+        "remaining_bytes": max(0, quota - used),
+        "storage_backend": "supabase" if _supabase_storage_configured() else "local",
+    }
+
+
+def _supabase_headers(content_type: Optional[str] = None) -> Dict[str, str]:
+    key = (current_app.config.get("SUPABASE_SECRET_KEY") or "").strip()
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "apikey": key,
+    }
+    if content_type:
+        headers["Content-Type"] = content_type
+    return headers
+
+
+def _supabase_object_url(object_key: str, authenticated_read: bool = False) -> str:
+    base_url = (current_app.config.get("SUPABASE_URL") or "").strip().rstrip("/")
+    bucket = urllib.parse.quote(
+        (current_app.config.get("SUPABASE_STORAGE_BUCKET") or "TrustVault Files").strip(),
+        safe="",
+    )
+    quoted_key = urllib.parse.quote(object_key.lstrip("/"), safe="/")
+    prefix = "/storage/v1/object/authenticated" if authenticated_read else "/storage/v1/object"
+    return f"{base_url}{prefix}/{bucket}/{quoted_key}"
 
 
 def get_upload_dir() -> str:
@@ -43,29 +119,111 @@ def is_safe_inline_mime(mime_type: str) -> bool:
     return any(lowered.startswith(prefix) for prefix in ALLOWED_INLINE_MIME_PREFIXES)
 
 
-def save_uploaded_file(file_storage) -> Tuple[str, str, int, str]:
-    """Save file under a UUID name inside UPLOAD_DIR and return (storage_name, sanitized_name, size, sha256)."""
-    upload_dir = get_upload_dir()
+def _read_bounded_file(file_storage, max_file_bytes: int) -> Tuple[bytes, int, str]:
+    """Read an uploaded stream up to max_file_bytes and compute its SHA-256."""
+    hasher = hashlib.sha256()
+    chunks = []
+    total_bytes = 0
+
+    while True:
+        chunk = file_storage.stream.read(65536)
+        if not chunk:
+            break
+        total_bytes += len(chunk)
+        if total_bytes > max_file_bytes:
+            max_mb = max(1, max_file_bytes // (1024 * 1024))
+            raise FileTooLargeError(f"Each file must be {max_mb} MB or smaller")
+        hasher.update(chunk)
+        chunks.append(chunk)
+
+    return b"".join(chunks), total_bytes, hasher.hexdigest()
+
+
+def _upload_to_supabase(object_key: str, raw_bytes: bytes, content_type: str) -> None:
+    url = _supabase_object_url(object_key, authenticated_read=False)
+    headers = _supabase_headers(content_type=content_type or "application/octet-stream")
+    headers["x-upsert"] = "false"
+    req = urllib.request.Request(url, data=raw_bytes, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=30):
+            return
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="ignore")
+        raise ValueError(f"Supabase storage upload failed ({exc.code}): {detail}") from exc
+
+
+def _download_from_supabase(object_key: str) -> Optional[bytes]:
+    url = _supabase_object_url(object_key, authenticated_read=True)
+    req = urllib.request.Request(url, headers=_supabase_headers(), method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code in (400, 404):
+            return None
+        detail = exc.read().decode("utf-8", errors="ignore")
+        raise ValueError(f"Supabase storage read failed ({exc.code}): {detail}") from exc
+
+
+def _delete_from_supabase(object_key: str) -> None:
+    url = _supabase_object_url(object_key, authenticated_read=False)
+    req = urllib.request.Request(url, headers=_supabase_headers(), method="DELETE")
+    try:
+        with urllib.request.urlopen(req, timeout=20):
+            return
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (400, 404):
+            raise
+
+
+def save_uploaded_file(
+    file_storage,
+    owner_id: Optional[str] = None,
+    content_type: Optional[str] = None,
+) -> Tuple[str, str, int, str]:
+    """Validate size/quota and store file in Supabase or UPLOAD_DIR."""
     sanitized_name = sanitize_display_filename(file_storage.filename)
+    max_file_bytes = int(current_app.config.get("MAX_FILE_BYTES", 10 * 1024 * 1024))
+    max_user_bytes = int(current_app.config.get("MAX_USER_STORAGE_BYTES", 100 * 1024 * 1024))
+
+    used_bytes = get_user_used_storage_bytes(owner_id) if owner_id else 0
+    if owner_id and used_bytes >= max_user_bytes:
+        quota_mb = max(1, max_user_bytes // (1024 * 1024))
+        raise StorageQuotaExceededError(
+            f"Storage limit exceeded: maximum {quota_mb} MB allowed per user (0.00 MB remaining)"
+        )
+
+    raw_bytes, total_bytes, sha256_hex = _read_bounded_file(file_storage, max_file_bytes)
+    if total_bytes == 0:
+        return "", sanitized_name, 0, ""
+
+    if owner_id and (used_bytes + total_bytes) > max_user_bytes:
+        quota_mb = max(1, max_user_bytes // (1024 * 1024))
+        remaining = max(0, max_user_bytes - used_bytes)
+        raise StorageQuotaExceededError(
+            f"Storage limit exceeded: maximum {quota_mb} MB allowed per user ({_format_mb(remaining)} MB remaining)"
+        )
+
+    if _supabase_storage_configured():
+        prefix = f"{owner_id}/" if owner_id else ""
+        object_key = f"{prefix}{uuid.uuid4()}.bin"
+        _upload_to_supabase(
+            object_key,
+            raw_bytes,
+            content_type or file_storage.mimetype or "application/octet-stream",
+        )
+        return f"{SUPABASE_STORAGE_PREFIX}{object_key}", sanitized_name, total_bytes, sha256_hex
+
+    upload_dir = get_upload_dir()
     storage_filename = f"{uuid.uuid4()}.bin"
     dest_path = os.path.realpath(os.path.join(upload_dir, storage_filename))
-
     if not dest_path.startswith(upload_dir + os.sep):
         raise ValueError("Invalid upload path")
 
-    hasher = hashlib.sha256()
-    total_bytes = 0
-
     with open(dest_path, "wb") as out_f:
-        while True:
-            chunk = file_storage.stream.read(65536)
-            if not chunk:
-                break
-            out_f.write(chunk)
-            hasher.update(chunk)
-            total_bytes += len(chunk)
+        out_f.write(raw_bytes)
 
-    return storage_filename, sanitized_name, total_bytes, hasher.hexdigest()
+    return storage_filename, sanitized_name, total_bytes, sha256_hex
 
 
 def resolve_stored_file_path(storage_filename: str) -> str:
@@ -76,7 +234,44 @@ def resolve_stored_file_path(storage_filename: str) -> str:
     return candidate
 
 
+def build_stored_file_response(
+    storage_filename: str,
+    *,
+    mimetype: str,
+    as_attachment: bool,
+    download_name: str,
+) -> Optional[Response]:
+    """Serve stored file bytes from Supabase Storage or local UPLOAD_DIR."""
+    if storage_filename.startswith(SUPABASE_STORAGE_PREFIX):
+        object_key = storage_filename[len(SUPABASE_STORAGE_PREFIX) :]
+        raw_bytes = _download_from_supabase(object_key)
+        if raw_bytes is None:
+            return None
+        resp = Response(raw_bytes, mimetype=mimetype, status=200)
+        disposition = "attachment" if as_attachment else "inline"
+        safe_name = sanitize_display_filename(download_name)
+        resp.headers["Content-Disposition"] = f'{disposition}; filename="{safe_name}"'
+        return resp
+
+    file_path = resolve_stored_file_path(storage_filename)
+    if not os.path.exists(file_path):
+        return None
+    return send_file(
+        file_path,
+        mimetype=mimetype,
+        as_attachment=as_attachment,
+        download_name=download_name,
+        conditional=False,
+        max_age=0,
+    )
+
+
 def delete_stored_file(storage_filename: str) -> None:
+    if not storage_filename:
+        return
+    if storage_filename.startswith(SUPABASE_STORAGE_PREFIX):
+        _delete_from_supabase(storage_filename[len(SUPABASE_STORAGE_PREFIX) :])
+        return
     path = resolve_stored_file_path(storage_filename)
     if os.path.exists(path):
         os.remove(path)

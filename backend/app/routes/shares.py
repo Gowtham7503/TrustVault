@@ -1,13 +1,12 @@
-import os
 import secrets
 from datetime import datetime, timezone
-from flask import Blueprint, Response, g, jsonify, request, send_file
+from flask import Blueprint, Response, g, jsonify, request
 from ..extensions import db
 from ..models import Document, DocumentShare, User
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import require_auth
 from ..services.authz_service import VALID_SHARE_PERMISSIONS, authorize_document_manage
-from ..services.storage_service import is_safe_inline_mime, resolve_stored_file_path
+from ..services.storage_service import build_stored_file_response, is_safe_inline_mime
 
 shares_bp = Blueprint("shares", __name__)
 
@@ -307,8 +306,14 @@ def view_via_share_token(share_token: str):
             )
         return jsonify({"error": "Share link is revoked or unauthorized"}), 403
 
-    file_path = resolve_stored_file_path(doc.storage_filename)
-    if not os.path.exists(file_path):
+    served_mime = doc.mime_type if is_safe_inline_mime(doc.mime_type) else "text/plain; charset=utf-8"
+    resp = build_stored_file_response(
+        doc.storage_filename,
+        mimetype=served_mime,
+        as_attachment=False,
+        download_name=doc.original_filename,
+    )
+    if resp is None:
         return jsonify({"error": "Stored file is unavailable"}), 404
 
     effective_perm = "owner" if doc.owner_id == user.id else share.permission
@@ -324,15 +329,6 @@ def view_via_share_token(share_token: str):
         commit=True,
     )
 
-    served_mime = doc.mime_type if is_safe_inline_mime(doc.mime_type) else "text/plain; charset=utf-8"
-    resp = send_file(
-        file_path,
-        mimetype=served_mime,
-        as_attachment=False,
-        download_name=doc.original_filename,
-        conditional=False,
-        max_age=0,
-    )
     resp.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return _no_cache_headers(resp)
 
@@ -375,8 +371,13 @@ def download_via_share_token(share_token: str):
         )
         return jsonify({"error": "Download permission denied"}), 403
 
-    file_path = resolve_stored_file_path(doc.storage_filename)
-    if not os.path.exists(file_path):
+    resp = build_stored_file_response(
+        doc.storage_filename,
+        mimetype=doc.mime_type or "application/octet-stream",
+        as_attachment=True,
+        download_name=doc.original_filename,
+    )
+    if resp is None:
         return jsonify({"error": "Stored file is unavailable"}), 404
 
     record_audit_event(
@@ -391,12 +392,4 @@ def download_via_share_token(share_token: str):
         commit=True,
     )
 
-    resp = send_file(
-        file_path,
-        mimetype=doc.mime_type or "application/octet-stream",
-        as_attachment=True,
-        download_name=doc.original_filename,
-        conditional=False,
-        max_age=0,
-    )
     return _no_cache_headers(resp)

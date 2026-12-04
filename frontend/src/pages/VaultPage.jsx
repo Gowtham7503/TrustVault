@@ -154,6 +154,10 @@ export default function VaultPage() {
     active_shares: 0,
     shared_with_me: 0,
     total_folders: 0,
+    used_bytes: 0,
+    quota_bytes: 100 * 1024 * 1024,
+    max_file_bytes: 10 * 1024 * 1024,
+    remaining_bytes: 100 * 1024 * 1024,
   });
 
   const [loading, setLoading] = useState(true);
@@ -348,6 +352,26 @@ export default function VaultPage() {
 
   const performFileUpload = async (file, customTitle = "") => {
     if (!file) return;
+    const maxFileBytes = stats.max_file_bytes || 10 * 1024 * 1024;
+    const quotaBytes = stats.quota_bytes || 100 * 1024 * 1024;
+    const usedBytes = stats.used_bytes || 0;
+
+    if (file.size === 0) {
+      setError("Uploaded file cannot be empty.");
+      return;
+    }
+    if (file.size > maxFileBytes) {
+      setError(`Each file must be ${Math.round(maxFileBytes / (1024 * 1024))} MB or smaller.`);
+      return;
+    }
+    if (usedBytes + file.size > quotaBytes) {
+      const remainingMb = Math.max(0, (quotaBytes - usedBytes) / (1024 * 1024)).toFixed(2);
+      setError(
+        `Storage limit exceeded: maximum ${Math.round(quotaBytes / (1024 * 1024))} MB allowed per user (${remainingMb} MB remaining).`
+      );
+      return;
+    }
+
     setUploading(true);
     setError("");
     setNotice("");
@@ -998,7 +1022,8 @@ export default function VaultPage() {
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="vault-file-input">
-                  Select File (max 25 MB, private by default)
+                  Select File (max {Math.round((stats.max_file_bytes || 10 * 1024 * 1024) / (1024 * 1024))} MB/file,{" "}
+                  {Math.round((stats.quota_bytes || 100 * 1024 * 1024) / (1024 * 1024))} MB total limit)
                 </label>
                 <input
                   ref={fileInputRef}

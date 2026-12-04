@@ -1,15 +1,16 @@
-import os
-from flask import Blueprint, Response, g, jsonify, request, send_file
+from flask import Blueprint, Response, g, jsonify, request
 from ..extensions import db
 from ..models import Document, DocumentShare, Folder
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import require_auth
 from ..services.authz_service import authorize_document_access, authorize_document_manage
 from ..services.storage_service import (
+    FileTooLargeError,
+    StorageQuotaExceededError,
+    build_stored_file_response,
     delete_stored_file,
     infer_mime_type,
     is_safe_inline_mime,
-    resolve_stored_file_path,
     save_uploaded_file,
 )
 
@@ -70,29 +71,14 @@ def upload_document():
     if not file_storage or not file_storage.filename:
         return jsonify({"error": "No file selected"}), 400
 
-    storage_filename, sanitized_name, size_bytes, sha256_hex = save_uploaded_file(
-        file_storage
-    )
-    if size_bytes == 0:
-        delete_stored_file(storage_filename)
-        return jsonify({"error": "Uploaded file cannot be empty"}), 400
-
-    title = (request.form.get("title") or "").strip()
-    if not title:
-        title = sanitized_name
-    title = title[:255]
-
-    mime_type = infer_mime_type(sanitized_name, file_storage.mimetype or "")
     user = g.current_user
     folder_id = (request.form.get("folder_id") or "").strip() or None
 
     if folder_id:
         target_folder = db.session.get(Folder, folder_id)
         if not target_folder:
-            delete_stored_file(storage_filename)
             return jsonify({"error": "Target folder not found"}), 404
         if target_folder.owner_id != user.id:
-            delete_stored_file(storage_filename)
             record_audit_event(
                 actor_id=user.id,
                 actor_email=user.email,
@@ -101,6 +87,29 @@ def upload_document():
                 commit=True,
             )
             return jsonify({"error": "Only the folder owner can upload into this folder"}), 403
+
+    try:
+        storage_filename, sanitized_name, size_bytes, sha256_hex = save_uploaded_file(
+            file_storage,
+            owner_id=user.id,
+            content_type=file_storage.mimetype or "application/octet-stream",
+        )
+    except (FileTooLargeError, StorageQuotaExceededError) as exc:
+        return jsonify({"error": str(exc)}), 413
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    if size_bytes == 0:
+        if storage_filename:
+            delete_stored_file(storage_filename)
+        return jsonify({"error": "Uploaded file cannot be empty"}), 400
+
+    title = (request.form.get("title") or "").strip()
+    if not title:
+        title = sanitized_name
+    title = title[:255]
+
+    mime_type = infer_mime_type(sanitized_name, file_storage.mimetype or "")
 
     doc = Document(
         owner_id=user.id,
@@ -216,8 +225,14 @@ def view_document(doc_id: str):
         )
         return jsonify({"error": "Access denied"}), 403
 
-    file_path = resolve_stored_file_path(doc.storage_filename)
-    if not os.path.exists(file_path):
+    served_mime = doc.mime_type if is_safe_inline_mime(doc.mime_type) else "text/plain; charset=utf-8"
+    resp = build_stored_file_response(
+        doc.storage_filename,
+        mimetype=served_mime,
+        as_attachment=False,
+        download_name=doc.original_filename,
+    )
+    if resp is None:
         return jsonify({"error": "Stored file is unavailable"}), 404
 
     record_audit_event(
@@ -232,15 +247,6 @@ def view_document(doc_id: str):
         commit=True,
     )
 
-    served_mime = doc.mime_type if is_safe_inline_mime(doc.mime_type) else "text/plain; charset=utf-8"
-    resp = send_file(
-        file_path,
-        mimetype=served_mime,
-        as_attachment=False,
-        download_name=doc.original_filename,
-        conditional=False,
-        max_age=0,
-    )
     resp.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return _no_cache_headers(resp)
 
@@ -268,8 +274,13 @@ def download_document(doc_id: str):
         )
         return jsonify({"error": "Download permission denied"}), 403
 
-    file_path = resolve_stored_file_path(doc.storage_filename)
-    if not os.path.exists(file_path):
+    resp = build_stored_file_response(
+        doc.storage_filename,
+        mimetype=doc.mime_type or "application/octet-stream",
+        as_attachment=True,
+        download_name=doc.original_filename,
+    )
+    if resp is None:
         return jsonify({"error": "Stored file is unavailable"}), 404
 
     record_audit_event(
@@ -284,14 +295,6 @@ def download_document(doc_id: str):
         commit=True,
     )
 
-    resp = send_file(
-        file_path,
-        mimetype=doc.mime_type or "application/octet-stream",
-        as_attachment=True,
-        download_name=doc.original_filename,
-        conditional=False,
-        max_age=0,
-    )
     return _no_cache_headers(resp)
 
 
