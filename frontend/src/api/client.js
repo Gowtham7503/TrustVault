@@ -1,0 +1,68 @@
+const API_BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/$/, "");
+
+export function apiUrl(path) {
+  return `${API_BASE}${path}`;
+}
+
+export async function apiRequest(path, options = {}) {
+  const { body, headers = {}, ...rest } = options;
+  const isFormData = body instanceof FormData;
+
+  const finalHeaders = isFormData
+    ? headers
+    : { "Content-Type": "application/json", ...headers };
+
+  const response = await fetch(apiUrl(path), {
+    credentials: "include",
+    headers: finalHeaders,
+    body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
+    ...rest,
+  });
+
+  const contentType = response.headers.get("content-type") || "";
+  const data = contentType.includes("application/json")
+    ? await response.json()
+    : null;
+
+  if (!response.ok) {
+    const err = new Error(data?.error || `Request failed (${response.status})`);
+    err.status = response.status;
+    err.data = data;
+    throw err;
+  }
+
+  return data;
+}
+
+export const api = {
+  me: () => apiRequest("/api/auth/me"),
+  login: (payload) => apiRequest("/api/auth/login", { method: "POST", body: payload }),
+  register: (payload) => apiRequest("/api/auth/register", { method: "POST", body: payload }),
+  logout: () => apiRequest("/api/auth/logout", { method: "POST" }),
+
+  listDocuments: () => apiRequest("/api/documents"),
+  uploadDocument: (formData) =>
+    apiRequest("/api/documents", { method: "POST", body: formData }),
+  getDocument: (id) => apiRequest(`/api/documents/${id}`),
+  deleteDocument: (id) =>
+    apiRequest(`/api/documents/${id}`, { method: "DELETE" }),
+
+  listShares: (docId) => apiRequest(`/api/documents/${docId}/shares`),
+  shareDocument: (docId, payload) =>
+    apiRequest(`/api/documents/${docId}/shares`, { method: "POST", body: payload }),
+  revokeShare: (docId, shareId) =>
+    apiRequest(`/api/documents/${docId}/shares/${shareId}`, { method: "DELETE" }),
+
+  resolveShareToken: (token) => apiRequest(`/api/shares/${token}`),
+
+  listAuditLogs: (params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.action && params.action !== "ALL") qs.set("action", params.action);
+    if (params.document_id) qs.set("document_id", params.document_id);
+    if (params.q) qs.set("q", params.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiRequest(`/api/audit-logs${suffix}`);
+  },
+  getDocumentAudit: (docId) => apiRequest(`/api/documents/${docId}/audit`),
+  verifyAuditChain: () => apiRequest("/api/audit-logs/verify"),
+};

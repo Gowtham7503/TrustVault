@@ -1,0 +1,120 @@
+from datetime import datetime, timezone
+from flask import Blueprint, g, jsonify, make_response, request
+from werkzeug.security import check_password_hash, generate_password_hash
+from ..extensions import db
+from ..models import User
+from ..services.audit_service import record_audit_event
+from ..services.auth_service import (
+    clear_session_cookie,
+    create_server_session,
+    require_auth,
+    set_session_cookie,
+)
+
+auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
+
+
+def _client_ip() -> str:
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "")
+    return ip.split(",")[0].strip() if "," in ip else ip
+
+
+@auth_bp.route("/register", methods=["POST"])
+def register():
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or "").strip().lower()
+    full_name = (data.get("full_name") or "").strip()
+    password = data.get("password") or ""
+
+    if not email or "@" not in email or len(email) > 255:
+        return jsonify({"error": "A valid email address is required"}), 400
+    if not full_name or len(full_name) < 2 or len(full_name) > 120:
+        return jsonify({"error": "Full name must be between 2 and 120 characters"}), 400
+    if len(password) < 8:
+        return jsonify({"error": "Password must be at least 8 characters long"}), 400
+
+    if User.query.filter_by(email=email).first():
+        return jsonify({"error": "An account with this email already exists"}), 409
+
+    # Role is always fixed to 'user' on self-registration (prevents privilege escalation)
+    user = User(
+        email=email,
+        full_name=full_name,
+        password_hash=generate_password_hash(password),
+        role="user",
+    )
+    db.session.add(user)
+    db.session.flush()
+
+    raw_token, _ = create_server_session(user)
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="REGISTER",
+        details={"ip": _client_ip()},
+    )
+    db.session.commit()
+
+    resp = make_response(jsonify({"user": user.to_dict()}), 201)
+    set_session_cookie(resp, raw_token)
+    return resp
+
+
+@auth_bp.route("/login", methods=["POST"])
+def login():
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or ""
+
+    if not email or not password:
+        return jsonify({"error": "Email and password are required"}), 400
+
+    user = User.query.filter_by(email=email).first()
+    if not user or not check_password_hash(user.password_hash, password):
+        record_audit_event(
+            actor_id=user.id if user else None,
+            actor_email=email,
+            action="LOGIN_FAILED",
+            details={"ip": _client_ip()},
+            commit=True,
+        )
+        return jsonify({"error": "Invalid email or password"}), 401
+
+    raw_token, _ = create_server_session(user)
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="LOGIN",
+        details={"ip": _client_ip()},
+    )
+    db.session.commit()
+
+    resp = make_response(jsonify({"user": user.to_dict()}), 200)
+    set_session_cookie(resp, raw_token)
+    return resp
+
+
+@auth_bp.route("/logout", methods=["POST"])
+@require_auth
+def logout():
+    user = g.current_user
+    session_obj = g.current_session
+    session_obj.revoked_at = datetime.now(timezone.utc)
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="LOGOUT",
+        details={"ip": _client_ip()},
+    )
+    db.session.commit()
+
+    resp = make_response(jsonify({"message": "Logged out successfully"}), 200)
+    clear_session_cookie(resp)
+    return resp
+
+
+@auth_bp.route("/me", methods=["GET"])
+@require_auth
+def me():
+    return jsonify({"user": g.current_user.to_dict()}), 200

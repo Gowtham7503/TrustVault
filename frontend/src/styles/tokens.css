@@ -1,0 +1,93 @@
+:root {
+  --font-display: "Barlow Condensed", "Impact", sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Nubox-inspired TrustVault palette */
+  --hero-indigo: #4b50ff;
+  --hero-violet: #7b6eff;
+  --hero-lavender: #dbd6ff;
+  --brand-blue: #2563eb;
+  --brand-blue-dark: #1d4ed8;
+  --brand-purple: #635bff;
+  --deep-indigo: #231161;
+  --forest-green: #064e3b;
+  --forest-green-light: #059669;
+
+  /* Folder / status accents */
+  --folder-amber: #f59e0b;
+  --folder-amber-light: #fbbf24;
+  --folder-blue: #2563eb;
+  --folder-blue-light: #60a5fa;
+  --folder-green: #047857;
+  --folder-green-light: #34d399;
+  --folder-magenta: #a21caf;
+  --folder-magenta-light: #e879f9;
+
+  /* Neutrals */
+  --bg-page: #ffffff;
+  --bg-subtle: #f8fafc;
+  --bg-card: #ffffff;
+  --ink-900: #0f172a;
+  --ink-700: #334155;
+  --ink-500: #64748b;
+  --ink-400: #94a3b8;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --danger-600: #dc2626;
+  --danger-50: #fef2f2;
+  --danger-border: #fecaca;
+  --success-600: #059669;
+  --success-50: #ecfdf5;
+  --success-border: #a7f3d0;
+  --warning-600: #d97706;
+  --warning-50: #fffbeb;
+  --warning-border: #fde68a;
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-pill: 9999px;
+
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 24px 60px rgba(27, 20, 100, 0.16);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  color: var(--ink-900);
+  background: var(--bg-page);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}

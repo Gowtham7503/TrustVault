@@ -1,0 +1,288 @@
+import os
+from flask import Blueprint, Response, g, jsonify, request, send_file
+from ..extensions import db
+from ..models import Document, DocumentShare
+from ..services.audit_service import record_audit_event
+from ..services.auth_service import require_auth
+from ..services.authz_service import authorize_document_access, authorize_document_manage
+from ..services.storage_service import (
+    delete_stored_file,
+    infer_mime_type,
+    is_safe_inline_mime,
+    resolve_stored_file_path,
+    save_uploaded_file,
+)
+
+documents_bp = Blueprint("documents", __name__, url_prefix="/api/documents")
+
+
+def _no_cache_headers(resp: Response) -> Response:
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+def _client_ip() -> str:
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "")
+    return ip.split(",")[0].strip() if "," in ip else ip
+
+
+@documents_bp.route("", methods=["GET"])
+@require_auth
+def list_documents():
+    user = g.current_user
+    owned_docs = (
+        Document.query.filter_by(owner_id=user.id)
+        .order_by(Document.created_at.desc())
+        .all()
+    )
+    owned_list = [doc.to_dict(include_share_count=True) for doc in owned_docs]
+
+    active_shares = (
+        DocumentShare.query.filter_by(shared_with_user_id=user.id)
+        .filter(DocumentShare.revoked_at.is_(None))
+        .order_by(DocumentShare.created_at.desc())
+        .all()
+    )
+    shared_list = []
+    for share in active_shares:
+        doc = share.document
+        if doc:
+            item = doc.to_dict()
+            item["permission"] = share.permission
+            item["share_id"] = share.id
+            item["share_token"] = share.share_token
+            item["shared_at"] = share.created_at.isoformat() if share.created_at else None
+            shared_list.append(item)
+
+    return jsonify({"owned": owned_list, "shared_with_me": shared_list}), 200
+
+
+@documents_bp.route("", methods=["POST"])
+@require_auth
+def upload_document():
+    if "file" not in request.files:
+        return jsonify({"error": "A file upload is required"}), 400
+
+    file_storage = request.files["file"]
+    if not file_storage or not file_storage.filename:
+        return jsonify({"error": "No file selected"}), 400
+
+    storage_filename, sanitized_name, size_bytes, sha256_hex = save_uploaded_file(
+        file_storage
+    )
+    if size_bytes == 0:
+        delete_stored_file(storage_filename)
+        return jsonify({"error": "Uploaded file cannot be empty"}), 400
+
+    title = (request.form.get("title") or "").strip()
+    if not title:
+        title = sanitized_name
+    title = title[:255]
+
+    mime_type = infer_mime_type(sanitized_name, file_storage.mimetype or "")
+    user = g.current_user
+
+    doc = Document(
+        owner_id=user.id,
+        title=title,
+        original_filename=sanitized_name,
+        storage_filename=storage_filename,
+        mime_type=mime_type,
+        size_bytes=size_bytes,
+        sha256_checksum=sha256_hex,
+    )
+    db.session.add(doc)
+    db.session.flush()
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="UPLOAD",
+        document_id=doc.id,
+        document_title=doc.title,
+        document_owner_id=doc.owner_id,
+        details={
+            "filename": doc.original_filename,
+            "size_bytes": doc.size_bytes,
+            "sha256": doc.sha256_checksum,
+            "ip": _client_ip(),
+        },
+    )
+    db.session.commit()
+
+    return jsonify({"document": doc.to_dict(include_share_count=True)}), 201
+
+
+@documents_bp.route("/<doc_id>", methods=["GET"])
+@require_auth
+def get_document_metadata(doc_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    decision = authorize_document_access(user, doc, required_level="view")
+    if not decision.allowed and user.role != "admin":
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="ACCESS_DENIED",
+            document_id=doc.id,
+            document_title=doc.title,
+            document_owner_id=doc.owner_id,
+            details={"endpoint": "metadata", "reason": decision.deny_reason, "ip": _client_ip()},
+            commit=True,
+        )
+        return jsonify({"error": "You are not authorized to access this document"}), 403
+
+    payload = doc.to_dict(include_share_count=(doc.owner_id == user.id or user.role == "admin"))
+    payload["effective_permission"] = (
+        decision.effective_permission if decision.allowed else "admin_oversight"
+    )
+    return jsonify({"document": payload}), 200
+
+
+@documents_bp.route("/<doc_id>/view", methods=["GET"])
+@require_auth
+def view_document(doc_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    decision = authorize_document_access(user, doc, required_level="view")
+    if not decision.allowed:
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="ACCESS_DENIED",
+            document_id=doc.id,
+            document_title=doc.title,
+            document_owner_id=doc.owner_id,
+            details={"endpoint": "view", "reason": decision.deny_reason, "ip": _client_ip()},
+            commit=True,
+        )
+        return jsonify({"error": "Access denied"}), 403
+
+    file_path = resolve_stored_file_path(doc.storage_filename)
+    if not os.path.exists(file_path):
+        return jsonify({"error": "Stored file is unavailable"}), 404
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="VIEW",
+        document_id=doc.id,
+        document_title=doc.title,
+        document_owner_id=doc.owner_id,
+        permission=decision.effective_permission,
+        details={"ip": _client_ip()},
+        commit=True,
+    )
+
+    served_mime = doc.mime_type if is_safe_inline_mime(doc.mime_type) else "text/plain; charset=utf-8"
+    resp = send_file(
+        file_path,
+        mimetype=served_mime,
+        as_attachment=False,
+        download_name=doc.original_filename,
+        conditional=False,
+        max_age=0,
+    )
+    resp.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return _no_cache_headers(resp)
+
+
+@documents_bp.route("/<doc_id>/download", methods=["GET"])
+@require_auth
+def download_document(doc_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    decision = authorize_document_access(user, doc, required_level="download")
+    if not decision.allowed:
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="ACCESS_DENIED",
+            document_id=doc.id,
+            document_title=doc.title,
+            document_owner_id=doc.owner_id,
+            permission=decision.effective_permission,
+            details={"endpoint": "download", "reason": decision.deny_reason, "ip": _client_ip()},
+            commit=True,
+        )
+        return jsonify({"error": "Download permission denied"}), 403
+
+    file_path = resolve_stored_file_path(doc.storage_filename)
+    if not os.path.exists(file_path):
+        return jsonify({"error": "Stored file is unavailable"}), 404
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="DOWNLOAD",
+        document_id=doc.id,
+        document_title=doc.title,
+        document_owner_id=doc.owner_id,
+        permission=decision.effective_permission,
+        details={"ip": _client_ip()},
+        commit=True,
+    )
+
+    resp = send_file(
+        file_path,
+        mimetype=doc.mime_type or "application/octet-stream",
+        as_attachment=True,
+        download_name=doc.original_filename,
+        conditional=False,
+        max_age=0,
+    )
+    return _no_cache_headers(resp)
+
+
+@documents_bp.route("/<doc_id>", methods=["DELETE"])
+@require_auth
+def delete_document(doc_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    if not authorize_document_manage(user, doc):
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="ACCESS_DENIED",
+            document_id=doc.id,
+            document_title=doc.title,
+            document_owner_id=doc.owner_id,
+            details={"endpoint": "delete", "reason": "owner_or_admin_only", "ip": _client_ip()},
+            commit=True,
+        )
+        return jsonify({"error": "Only the document owner or admin can delete this document"}), 403
+
+    storage_filename = doc.storage_filename
+    doc_title = doc.title
+    doc_owner_id = doc.owner_id
+    doc_uuid = doc.id
+
+    db.session.delete(doc)
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="DELETE",
+        document_id=doc_uuid,
+        document_title=doc_title,
+        document_owner_id=doc_owner_id,
+        details={"ip": _client_ip()},
+    )
+    db.session.commit()
+
+    delete_stored_file(storage_filename)
+    return jsonify({"message": "Document permanently deleted"}), 200

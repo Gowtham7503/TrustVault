@@ -1,0 +1,95 @@
+import os
+from flask import Flask, jsonify, send_from_directory
+from flask_cors import CORS
+from werkzeug.security import generate_password_hash
+from .config import Config
+from .db_migrate import init_database_and_triggers
+from .extensions import db
+from .models import User
+from .routes.audit import audit_bp
+from .routes.auth import auth_bp
+from .routes.documents import documents_bp
+from .routes.shares import shares_bp
+
+
+def _seed_admin(app: Flask) -> None:
+    admin_email = (app.config.get("SEED_ADMIN_EMAIL") or "").strip().lower()
+    admin_password = app.config.get("SEED_ADMIN_PASSWORD") or ""
+    admin_name = app.config.get("SEED_ADMIN_NAME") or "Security Admin"
+    if not admin_email or not admin_password:
+        return
+
+    with app.app_context():
+        existing = User.query.filter_by(email=admin_email).first()
+        if not existing:
+            admin = User(
+                email=admin_email,
+                full_name=admin_name,
+                password_hash=generate_password_hash(admin_password),
+                role="admin",
+            )
+            db.session.add(admin)
+            db.session.commit()
+
+
+def create_app(config_class=Config) -> Flask:
+    app = Flask(__name__, static_folder=None)
+    app.config.from_object(config_class)
+
+    os.makedirs(app.config["UPLOAD_DIR"], exist_ok=True)
+    db.init_app(app)
+
+    origins = [
+        o.strip()
+        for o in (app.config.get("FRONTEND_ORIGIN") or "").split(",")
+        if o.strip()
+    ]
+    CORS(
+        app,
+        resources={r"/api/*": {"origins": origins or "*"}},
+        supports_credentials=True,
+    )
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(documents_bp)
+    app.register_blueprint(shares_bp)
+    app.register_blueprint(audit_bp)
+
+    @app.after_request
+    def apply_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
+    @app.route("/api/health", methods=["GET"])
+    def health():
+        return jsonify(
+            {
+                "status": "ok",
+                "database": db.engine.dialect.name,
+            }
+        ), 200
+
+    @app.errorhandler(413)
+    def file_too_large(_err):
+        return jsonify({"error": "File exceeds maximum allowed upload size (25 MB)"}), 413
+
+    if app.config.get("SERVE_FRONTEND"):
+        dist_dir = app.config["FRONTEND_DIST_DIR"]
+
+        @app.route("/", defaults={"path": ""})
+        @app.route("/<path:path>")
+        def serve_spa(path: str):
+            if path.startswith("api/"):
+                return jsonify({"error": "Endpoint not found"}), 404
+            candidate = os.path.join(dist_dir, path)
+            if path and os.path.isfile(candidate):
+                return send_from_directory(dist_dir, path)
+            index_file = os.path.join(dist_dir, "index.html")
+            if os.path.isfile(index_file):
+                return send_from_directory(dist_dir, "index.html")
+            return jsonify({"error": "Frontend build not found"}), 404
+
+    init_database_and_triggers(app)
+    _seed_admin(app)
+    return app

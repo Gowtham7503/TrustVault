@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: trustvault
+      POSTGRES_PASSWORD: trustvault_secret
+      POSTGRES_DB: trustvault
+    ports:
+      - "5432:5432"
+    volumes:
+      - trustvault_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trustvault -d trustvault"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production-super-secret}
+      DATABASE_URL: postgresql://trustvault:trustvault_secret@db:5432/trustvault
+      UPLOAD_DIR: /app/uploads
+      FRONTEND_ORIGIN: http://localhost:5173
+      COOKIE_SECURE: "false"
+      COOKIE_SAMESITE: Lax
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@trustvault.local}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-AdminVault!2026ChangeMe}
+    ports:
+      - "5000:5000"
+    volumes:
+      - trustvault_uploads:/app/uploads
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  trustvault_pgdata:
+  trustvault_uploads:

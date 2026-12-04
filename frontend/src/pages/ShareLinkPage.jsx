@@ -1,0 +1,117 @@
+import React, { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { Download, Eye, Lock, ShieldAlert } from "lucide-react";
+import { api, apiUrl } from "../api/client";
+import AppShell from "../components/AppShell";
+import DocumentViewerModal from "../components/DocumentViewerModal";
+
+export default function ShareLinkPage() {
+  const { token } = useParams();
+  const [doc, setDoc] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [viewerOpen, setViewerOpen] = useState(false);
+
+  useEffect(() => {
+    async function resolve() {
+      setLoading(true);
+      setError("");
+      try {
+        const data = await api.resolveShareToken(token);
+        setDoc(data.document);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+    resolve();
+  }, [token]);
+
+  const canDownload = doc?.permission === "owner" || doc?.permission === "download";
+
+  return (
+    <AppShell>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Authenticated Share Link</h1>
+          <p className="page-subtitle">
+            Share tokens are validated against live PostgreSQL permissions on every request.
+          </p>
+        </div>
+        <Link to="/shared" className="btn btn-secondary btn-sm">
+          Back to Shared With Me
+        </Link>
+      </div>
+
+      {loading && <p style={{ color: "#64748b" }}>Validating share token on server...</p>}
+
+      {error && (
+        <div className="alert alert-error" style={{ padding: 22 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <ShieldAlert size={24} />
+            <div>
+              <div style={{ fontWeight: 700, fontSize: "1rem" }}>
+                Access Refused (403)
+              </div>
+              <div style={{ fontWeight: 500, marginTop: 2 }}>{error}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {doc && (
+        <div className="doc-card" style={{ maxWidth: 560 }}>
+          <div className="doc-card-top">
+            <div>
+              <h2 className="doc-title">{doc.title}</h2>
+              <div className="doc-meta">
+                <span>Owner: {doc.owner_email}</span>
+                <span>&bull;</span>
+                <span>{doc.original_filename}</span>
+              </div>
+            </div>
+            <span className={`badge ${canDownload ? "badge-download" : "badge-view"}`}>
+              {canDownload ? "Can Download" : "View Only"}
+            </span>
+          </div>
+
+          <div className="doc-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setViewerOpen(true)}
+            >
+              <Eye size={14} />
+              Open Secure Viewer
+            </button>
+            {canDownload ? (
+              <a
+                href={apiUrl(`/api/shares/${token}/download`)}
+                download={doc.original_filename}
+                className="btn btn-emerald btn-sm"
+              >
+                <Download size={14} />
+                Download
+              </a>
+            ) : (
+              <span className="badge badge-private">
+                <Lock size={12} />
+                Download Blocked
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {viewerOpen && doc && (
+        <DocumentViewerModal
+          doc={doc}
+          permission={doc.permission}
+          shareToken={token}
+          onClose={() => setViewerOpen(false)}
+        />
+      )}
+    </AppShell>
+  );
+}

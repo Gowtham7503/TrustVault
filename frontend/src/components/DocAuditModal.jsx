@@ -1,0 +1,88 @@
+import React, { useEffect, useState } from "react";
+import { ShieldCheck, X } from "lucide-react";
+import { api } from "../api/client";
+
+export default function DocAuditModal({ doc, onClose }) {
+  const [logs, setLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    async function load() {
+      setLoading(true);
+      try {
+        const data = await api.getDocumentAudit(doc.id);
+        setLogs(data.logs);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, [doc.id]);
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true">
+      <div className="modal-panel modal-panel--wide">
+        <div className="modal-header">
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <ShieldCheck size={20} color="#4b50ff" />
+            <div>
+              <h2 className="modal-title">Document Audit Trail — {doc.title}</h2>
+              <div style={{ fontSize: "0.76rem", color: "#64748b" }}>
+                Append-only cryptographic ledger for document <code>{doc.id}</code>
+              </div>
+            </div>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="modal-body">
+          {error && <div className="alert alert-error">{error}</div>}
+          {loading ? (
+            <p style={{ color: "#64748b" }}>Loading audit trail...</p>
+          ) : (
+            <div className="audit-table-wrap">
+              <table className="audit-table">
+                <thead>
+                  <tr>
+                    <th>Seq</th>
+                    <th>Timestamp (UTC)</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Target / Level</th>
+                    <th>Entry Hash</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {logs.map((entry) => (
+                    <tr key={entry.id}>
+                      <td className="mono-id">#{entry.sequence_num}</td>
+                      <td>{new Date(entry.timestamp).toLocaleString()}</td>
+                      <td>{entry.actor_email}</td>
+                      <td>
+                        <span className={`action-chip action-${entry.action}`}>
+                          {entry.action}
+                        </span>
+                      </td>
+                      <td>
+                        {entry.target_email ? `${entry.target_email} ` : ""}
+                        {entry.permission ? `(${entry.permission})` : ""}
+                      </td>
+                      <td className="mono-id" title={entry.entry_hash}>
+                        {entry.entry_hash.slice(0, 14)}...
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

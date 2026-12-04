@@ -1,0 +1,221 @@
+import uuid
+from datetime import datetime, timezone
+from sqlalchemy import event
+from .extensions import db
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def new_uuid() -> str:
+    return str(uuid.uuid4())
+
+
+class User(db.Model):
+    __tablename__ = "users"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_uuid)
+    email = db.Column(db.String(255), unique=True, nullable=False, index=True)
+    full_name = db.Column(db.String(120), nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(20), nullable=False, default="user")  # 'user' or 'admin'
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+
+    documents = db.relationship("Document", back_populates="owner", lazy="dynamic")
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "email": self.email,
+            "full_name": self.full_name,
+            "role": self.role,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class Session(db.Model):
+    __tablename__ = "sessions"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_uuid)
+    user_id = db.Column(
+        db.String(36),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    token_hash = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    ip_address = db.Column(db.String(64), nullable=True)
+    user_agent = db.Column(db.String(255), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    revoked_at = db.Column(db.DateTime(timezone=True), nullable=True)
+
+    user = db.relationship("User", lazy="joined")
+
+
+class Document(db.Model):
+    __tablename__ = "documents"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_uuid)
+    owner_id = db.Column(
+        db.String(36),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    title = db.Column(db.String(255), nullable=False)
+    original_filename = db.Column(db.String(255), nullable=False)
+    storage_filename = db.Column(db.String(255), unique=True, nullable=False)
+    mime_type = db.Column(db.String(120), nullable=False)
+    size_bytes = db.Column(db.BigInteger, nullable=False)
+    sha256_checksum = db.Column(db.String(64), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = db.Column(
+        db.DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+    owner = db.relationship("User", back_populates="documents", lazy="joined")
+    shares = db.relationship(
+        "DocumentShare",
+        back_populates="document",
+        cascade="all, delete-orphan",
+        lazy="dynamic",
+    )
+
+    def to_dict(self, include_share_count: bool = False) -> dict:
+        data = {
+            "id": self.id,
+            "owner_id": self.owner_id,
+            "owner_email": self.owner.email if self.owner else None,
+            "owner_name": self.owner.full_name if self.owner else None,
+            "title": self.title,
+            "original_filename": self.original_filename,
+            "mime_type": self.mime_type,
+            "size_bytes": self.size_bytes,
+            "sha256_checksum": self.sha256_checksum,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+        if include_share_count:
+            data["active_share_count"] = self.shares.filter(
+                DocumentShare.revoked_at.is_(None)
+            ).count()
+        return data
+
+
+class DocumentShare(db.Model):
+    __tablename__ = "document_shares"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_uuid)
+    document_id = db.Column(
+        db.String(36),
+        db.ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    shared_with_user_id = db.Column(
+        db.String(36),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    granted_by_user_id = db.Column(
+        db.String(36),
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    permission = db.Column(db.String(20), nullable=False)  # 'view' or 'download'
+    share_token = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = db.Column(
+        db.DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+    revoked_at = db.Column(db.DateTime(timezone=True), nullable=True, index=True)
+    revoked_by_user_id = db.Column(
+        db.String(36),
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    document = db.relationship("Document", back_populates="shares", lazy="joined")
+    shared_with_user = db.relationship(
+        "User", foreign_keys=[shared_with_user_id], lazy="joined"
+    )
+    granted_by_user = db.relationship(
+        "User", foreign_keys=[granted_by_user_id], lazy="joined"
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "document_id": self.document_id,
+            "shared_with_user_id": self.shared_with_user_id,
+            "shared_with_email": (
+                self.shared_with_user.email if self.shared_with_user else None
+            ),
+            "shared_with_name": (
+                self.shared_with_user.full_name if self.shared_with_user else None
+            ),
+            "permission": self.permission,
+            "share_token": self.share_token,
+            "is_active": self.revoked_at is None,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "revoked_at": self.revoked_at.isoformat() if self.revoked_at else None,
+        }
+
+
+class AuditLog(db.Model):
+    """Append-only, hash-chained security audit trail.
+
+    Note: document_id and actor_id are intentionally stored without ON DELETE CASCADE
+    so deleting a document or user never erases historical proof of access.
+    """
+
+    __tablename__ = "audit_logs"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    sequence_num = db.Column(db.Integer, unique=True, nullable=False, index=True)
+    timestamp = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, index=True)
+    actor_id = db.Column(db.String(36), nullable=True, index=True)
+    actor_email = db.Column(db.String(255), nullable=False)
+    action = db.Column(db.String(40), nullable=False, index=True)
+    document_id = db.Column(db.String(36), nullable=True, index=True)
+    document_title = db.Column(db.String(255), nullable=True)
+    document_owner_id = db.Column(db.String(36), nullable=True, index=True)
+    target_user_id = db.Column(db.String(36), nullable=True)
+    target_email = db.Column(db.String(255), nullable=True)
+    permission = db.Column(db.String(20), nullable=True)
+    details = db.Column(db.Text, nullable=True)
+    prev_hash = db.Column(db.String(64), nullable=False)
+    entry_hash = db.Column(db.String(64), nullable=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "sequence_num": self.sequence_num,
+            "timestamp": self.timestamp.isoformat() if self.timestamp else None,
+            "actor_id": self.actor_id,
+            "actor_email": self.actor_email,
+            "action": self.action,
+            "document_id": self.document_id,
+            "document_title": self.document_title,
+            "document_owner_id": self.document_owner_id,
+            "target_user_id": self.target_user_id,
+            "target_email": self.target_email,
+            "permission": self.permission,
+            "details": self.details,
+            "prev_hash": self.prev_hash,
+            "entry_hash": self.entry_hash,
+        }
+
+
+@event.listens_for(AuditLog, "before_update")
+def _prevent_audit_update(mapper, connection, target):
+    raise PermissionError("AuditLog entries are strictly append-only and cannot be updated.")
+
+
+@event.listens_for(AuditLog, "before_delete")
+def _prevent_audit_delete(mapper, connection, target):
+    raise PermissionError("AuditLog entries are strictly append-only and cannot be deleted.")

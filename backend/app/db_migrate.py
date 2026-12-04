@@ -1,0 +1,62 @@
+import os
+from sqlalchemy import text
+from .extensions import db
+
+
+def init_database_and_triggers(app) -> None:
+    """Create tables if needed and install database-level immutability triggers."""
+    with app.app_context():
+        db.create_all()
+        dialect = db.engine.dialect.name
+
+        if dialect == "postgresql":
+            migration_path = os.path.join(
+                os.path.dirname(__file__),
+                "..",
+                "migrations",
+                "versions",
+                "001_initial_postgresql.sql",
+            )
+            if os.path.exists(migration_path):
+                with open(migration_path, "r", encoding="utf-8") as f:
+                    sql_script = f.read()
+                raw_conn = db.engine.raw_connection()
+                try:
+                    with raw_conn.cursor() as cur:
+                        cur.execute(sql_script)
+                    raw_conn.commit()
+                finally:
+                    raw_conn.close()
+        elif dialect == "sqlite":
+            with db.engine.begin() as conn:
+                conn.execute(
+                    text(
+                        """
+                        CREATE UNIQUE INDEX IF NOT EXISTS uq_active_document_share
+                        ON document_shares(document_id, shared_with_user_id)
+                        WHERE revoked_at IS NULL
+                        """
+                    )
+                )
+                conn.execute(
+                    text(
+                        """
+                        CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update
+                        BEFORE UPDATE ON audit_logs
+                        BEGIN
+                            SELECT RAISE(ABORT, 'TrustVault security policy: audit_logs is strictly append-only');
+                        END;
+                        """
+                    )
+                )
+                conn.execute(
+                    text(
+                        """
+                        CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete
+                        BEFORE DELETE ON audit_logs
+                        BEGIN
+                            SELECT RAISE(ABORT, 'TrustVault security policy: audit_logs is strictly append-only');
+                        END;
+                        """
+                    )
+                )

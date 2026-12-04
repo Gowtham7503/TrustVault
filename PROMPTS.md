@@ -1,0 +1,155 @@
+# PROMPTS.md — Chronological Prompt History & AI Correction Log
+
+This file records the exact prompts used to build **TrustVault**, where the AI's initial output was wrong or incomplete, and what was changed and verified.
+
+---
+
+## Part 1 — Prompts Used & AI Corrections
+
+### Prompt 1
+> "i need to create an web application for my 2nd round of hackethon in snovasys drive. The problem statement is " The problem
+> TrustVault — a secure document-sharing system where the wrong person genuinely cannot reach a file, you can prove exactly who did, and when you revoke access it stops working immediately.
+> The scenario
+> People upload confidential documents and share them with specific colleagues — some may only view, some may download. Access is granted and later revoked. Your job is the part that is easy to get wrong and hard to fake: enforcing who can touch what on the server, and keeping an audit trail you cannot quietly edit.
+> What the app must do
+> Accounts — sign up and log in. Sessions and passwords handled server-side.
+> Upload — an owner uploads a document (a file). It is private by default — reachable by no one but the owner until it is shared.
+> Share — the owner grants another user access to a specific document at a permission level: view or download.
+> Access — a user can open or download a document only at the level shared with them, and only while it is shared. Every check is on the server.
+> Revoke — the owner removes a user's access. From that moment the user can no longer view or download it — including through any link or id that worked before.
+> Audit trail — every security-relevant action (upload, share, revoke, view, download, login) is recorded with who, what, which document, and when.
+> View the trail — an owner or admin can read the audit log for their documents. It is append-only: it cannot be edited or deleted through the app.
+> My documents — pages listing what you own and what has been shared with you.
+> The guarantees we actually test (this is the challenge)
+> Build the above so that all of these hold. These are the hard gate.
+> G1 — No unauthorised access, ever. ...
+> G2 — Revoke means revoked, immediately. ...
+> G3 — Permission levels are enforced. ...
+> G4 — Owners only. ...
+> G5 — The audit trail is complete and tamper-evident. ...
+> " Use the ui i tagged as a pictture with 2 folder architecture i.e frontend and backend using react+css as frontend, flask as backend and postgreSql as database. This is very important to me so please take care in the execution."
+
+*(Full problem statement & Nubox UI reference image provided.)*
+
+- **Where the AI was wrong & what we fixed**:
+  - Initially caused a `ModuleNotFoundError` in `backend/app/services/audit_service.py` by writing `from .extensions` instead of `from ..extensions` (caught immediately by running `python -m pytest -v`).
+  - Initially built generic CSS placeholder cards for the landing page instead of matching the exact SVG illustrations, photo slots, and split-panel auth layout in the reference UI (corrected across Prompts 2–14).
+
+### Prompt 2
+> *(tagged an image)* `"i need exactly these svg there in the hero section"`
+
+- **Where the AI was wrong**: Originally used 4 CSS `div` cards (`folder-card--amber`, `folder-card--blue`, etc.) instead of layered SVG vector artwork matching the exact folder tabs, fanned document sheets, blurred interior dots, user silhouette icon, and frosted glass pockets.
+- **What we did**: Created `frontend/src/components/HeroFoldersSvg.jsx` with a `<svg viewBox="0 0 1160 430">` implementing all 4 exact overlapping 3D frosted folders using SVG gradients, clipPaths, Gaussian blurs, and drop shadows.
+
+### Prompt 3
+> *(tagged an image)* `"this after hero section"`
+
+- **Where the AI was wrong**: Originally rendered generic checklist rows and flat pills in Section 2 instead of the warm editorial card, the indigo `40 / 100Gb` quota box with 3 cascading white file pills stepping down in width, and the deep emerald card with concentric rings, isometric swap tiles, and 4-color segmented bar.
+- **What we did**: Rebuilt Section 2 in `frontend/src/pages/LandingPage.jsx` and `frontend/src/styles/landing.css` to match the 3-card layout and widgets.
+
+### Prompt 4
+> *(tagged an image)* `"and this"`
+
+- **Where the AI was wrong**: Originally rendered square icon boxes and a flat 4-tile grid instead of circular soft-gray icon badges above a white-to-lavender gradient band with 4 staggered overlapping vertical cards.
+- **What we did**: Updated `.pillars-3col` to circular badges and rebuilt `.mosaic-band` with `.mosaic-stagger-grid` (`margin-top: 64px` on the outer split-gradient panels and negative horizontal overlap on the two raised center cards).
+
+### Prompt 5
+> `"access two images with one loking at the phone and other wih walts and keep it in the place od svgs in before pictures, access pics from unsplash"`
+
+- **Where the AI was wrong**: The AI had drawn inline vector SVGs for the phone-user cards and the vault/binders panel instead of using real Unsplash photography.
+- **What we did**: Searched Unsplash via web search (rather than guessing URLs) and replaced those SVGs with verified `images.unsplash.com` URLs (`photo-1532356884227-66d7c0e9e4c2`, `photo-1713812956834-c85fb91e37aa`, and `photo-1565126035964-29e1c95b13f9`) with `object-fit: cover` and a dark readability gradient scrim.
+
+### Prompt 6
+> `"find any other images"`
+
+- **Where the AI was wrong**: The left half of the bottom two-column testimonial section (`testimonial-left`) still showed text on an orange gradient instead of the portrait image from the original full-page design.
+- **What we did**: Found an Unsplash portrait (`photo-1573496359142-b8d87734a5a2`) and placed it inside `.testimonial-left` next to the deep forest-green quote panel.
+
+### Prompt 7
+> *(tagged an image)* `"make this section fill with width"`
+
+- **Where the AI was wrong**: `.testimonial-section` inherited `max-width: 1120px; margin: 0 auto;`, leaving white margins on the left and right edges of the screen.
+- **What we did**: Updated `.testimonial-section` in `frontend/src/styles/landing.css` to `width: 100%; max-width: none; margin: 0; height: 520px;` (with responsive mobile height).
+
+### Prompt 8
+> `"create a landing page animation for this web the landing page should like revealing the hero section and on scroll down the cards should come from left to the position it came."`
+
+- **Pitfall caught & fixed**: Animating `transform` directly on `<g className="svg-folder-group" transform="rotate(...)">` would have overwritten the SVG `rotate(...)` attributes.
+- **What we did**: Wrapped each folder in an outer `<g className="svg-folder-reveal svg-folder-reveal--N">` for the entrance animation, added an `IntersectionObserver` in `LandingPage.jsx` targeting `[data-reveal="left"]` with staggered delays (`0ms`–`390ms`), and respected `prefers-reduced-motion: reduce`.
+
+### Prompt 9
+> `"give the floating effect to the folders in the hero section"`
+
+- **What we did**: Added a dedicated middle `<g className="svg-folder-float svg-folder-float--N">` wrapper in `HeroFoldersSvg.jsx` so continuous `folderFloat` vertical bobbing (`4.4s`–`5.4s`, offset phases, pauses on hover) composes cleanly with both the entrance reveal and each folder's rotation.
+
+### Prompt 10
+> `" give shining animation to the text like the white diagnal shining animation should go from left to right diagonally for every 10 seconds"`
+
+- **Pitfalls caught & fixed**:
+  1. Using `background-clip: text; color: transparent;` with `text-shadow` renders the shadow on top of the transparent text; replaced `text-shadow` with `filter: drop-shadow(...)` on `.hero-title--shine`.
+  2. Verified CSS `background-position` math (`background-size: 300% 100%`): animating from `100% 0` to `0% 0` moves the diagonal highlight **left-to-right**, sweeping across in ~1.4s and repeating every 10 seconds (`diagonalTextShine 10s ... infinite`).
+
+### Prompt 11
+> *(tagged an image)* `"do the login and register page like this"`
+
+- **Where the AI was wrong**: Initially built `AuthPage.jsx` as a single centered glass card over a purple gradient instead of the split-panel layout with a tilted tablet dashboard mockup.
+- **What we did**: Rebuilt `frontend/src/pages/AuthPage.jsx` and `frontend/src/styles/app.css` into a 2-column split layout with icon-prefixed inputs, password visibility toggle, `OR` divider, Login ↔ Register switch button, and a tilted tablet mockup showing TrustVault document statuses.
+
+### Prompt 12
+> `"make that login full page"`
+
+- **Where the AI was wrong**: `.auth-split-shell` was constrained to `max-width: 1080px; min-height: 640px;` centered on a gray backdrop.
+- **What we did**: Set `.auth-split-backdrop` and `.auth-split-shell` to `width: 100%; max-width: none; min-height: 100vh; border-radius: 0;` and scaled `.auth-tablet-bezel` up (`660px × 520px`).
+
+### Prompt 13
+> `"remove padding to that image in the form"`
+
+- **Where the AI was wrong**: `.auth-split-shell` still had `padding: 18px; gap: 16px;` and `.auth-panel-right` had `border-radius: 16px;`, leaving a white border around the right blue panel.
+- **What we did**: Set `padding: 0; gap: 0;` on `.auth-split-shell` and `border-radius: 0;` on `.auth-panel-right` so the blue panel sits flush against the viewport edges.
+
+### Prompt 14
+> `"make a landing page to the register and login page too..."`
+
+- **What we did**: Added a `Back to Home` pill button in `.auth-left-header` linking back to `/`, added staggered `.auth-reveal` entrance animations (`key={mode}` replays on Login ↔ Register switch), and added `.auth-tablet-reveal` (`authTabletSlideIn` + continuous `authTabletFloat`) to the tilted tablet preview.
+
+### Prompt 15
+> `"from now what ever prompt i given add this in prompts.md first and then do the change."`
+
+- **What we did**: Recorded this workflow rule in `PROMPTS.md` and committed to appending every new user prompt (plus any AI mistakes caught and verified fixes) to `PROMPTS.md` **before** executing the corresponding code changes.
+
+### Prompt 16
+> `"check out this git problem the repository is \"https://github.com/Gowtham7503/TrustVault.git\""`
+
+- **Problems found**:
+  1. An accidental nested `.git` directory existed inside `backend/` (`backend/.git`), causing the root repo to commit `backend` as a broken submodule gitlink (`160000`) instead of tracking the Flask backend files.
+  2. Local `main` (`72e4362`) had diverged from `origin/main` (`1f172a0 Initial commit`), blocking normal `git push`.
+- **What we fixed**: Removed the nested `backend/.git`, reset local `main` cleanly onto `origin/main` (`git reset --mixed origin/main`) preserving all working files, verified `.gitignore` excludes `.env`, `__pycache__/`, and `node_modules/`, staged all `backend/` and `frontend/` files cleanly, committed, and pushed `main` to `origin`.
+
+---
+
+## Part 2 — Backend Security & Database Mistakes Caught During Build
+
+### Entry 1 — Relative Import Error in `audit_service.py`
+- **What happened**: `backend/app/services/audit_service.py` initially used `from .extensions import db` instead of `from ..extensions import db`.
+- **How it was caught**: `python -m pytest -v` failed at collection with `ModuleNotFoundError: No module named 'app.services.extensions'`.
+- **Fix**: Updated to `from ..extensions` and `from ..models`, and re-ran `pytest`.
+
+### Entry 2 — Share Token Reuse After Revocation and Re-Share (G2)
+- **Initial AI trap**: Using a single `UNIQUE(document_id, shared_with_user_id)` row and clearing `revoked_at` on re-share would resurrect a previously revoked `share_token`.
+- **Fix**: Used a partial unique index (`uq_active_document_share ON document_shares(document_id, shared_with_user_id) WHERE revoked_at IS NULL`) in PostgreSQL and SQLite so re-sharing creates a brand-new row and `share_token`, keeping old revoked tokens permanently invalid (`403`). Verified in `test_g2_immediate_revocation_across_ids_and_share_tokens`.
+
+### Entry 3 — Cross-Database Timestamp Consistency in Hash-Chain Verification (G5)
+- **What happened**: PostgreSQL `TIMESTAMPTZ` returns timezone-aware `datetime` values while SQLite returns naive `datetime` values, causing `entry_hash` recomputation mismatches.
+- **Fix**: Normalized all timestamps with `format_utc_iso()` (`%Y-%m-%dT%H:%M:%S.%fZ`) in `backend/app/services/audit_service.py`. Verified in `test_g5_audit_trail_completeness_scoping_and_tamper_evidence`.
+
+### Entry 4 — Preserving Audit History After Document Deletion (G5)
+- **Initial trap**: Putting `ON DELETE CASCADE` on `audit_logs.document_id` would erase historical proof when a document is deleted.
+- **Fix**: Stored `document_id`, `document_title`, and `document_owner_id` as non-cascading indexed snapshot columns on `audit_logs`. Verified in `test_g4_owners_only_can_share_revoke_or_delete`.
+
+### Entry 5 — Cross-Origin `HttpOnly` Cookie Blocking in Deployment
+- **Problem**: Separate frontend/backend domains trigger third-party cookie blocking for `SameSite=Lax` `HttpOnly` session cookies.
+- **Fix**: Added `SERVE_FRONTEND=true` in `backend/app/__init__.py` plus `render.yaml`, `frontend/nginx.conf`, and `frontend/vercel.json` proxy configs so production serves under a single origin.
+
+### Entry 6 — Stored XSS via Inline Preview of `.html` / `.svg` Uploads
+- **Problem**: Serving `.html` or `.svg` uploads inline with their original MIME type executes embedded scripts in the app origin.
+- **Fix**: Added `is_safe_inline_mime()` in `backend/app/services/storage_service.py` to downgrade HTML/XHTML/SVG previews to `text/plain; charset=utf-8` with `Content-Security-Policy: default-src 'none'; sandbox`. Verified in `test_g1_stored_xss_neutralized_on_inline_view`.
