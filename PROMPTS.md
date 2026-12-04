@@ -236,6 +236,15 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   2. **Local dev cross-site `401 UNAUTHORIZED` cookie mismatch (`localhost:5173` vs `127.0.0.1:5000`)**: Because `frontend/.env` defined `VITE_API_BASE_URL=http://127.0.0.1:5000`, `client.js` bypassed Vite's `/api` proxy and sent requests directly from `http://localhost:5173` to `http://127.0.0.1:5000` (which browsers treat as cross-site and block `SameSite=Lax` session cookies on). Updated [client.js](frontend/src/api/client.js) so Vite dev mode uses the same-origin `/api` proxy when pointing to a local Flask server (`localhost`/`127.0.0.1`), while production Vercel builds use `VITE_API_BASE` / `VITE_API_BASE_URL`.
   3. **Expired/401 session recovery**: Updated [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) to invoke `refreshMe()` when `/api/folders/vault` returns `401`, redirecting cleanly to `/login` instead of leaving an unauthenticated vault error state.
 
+### Prompt 35
+> `"ok now i need to share access to the users by using links.. create a new link to share that particular file.. only with link the person can access. If the person who clicked the link didn't had an account redirect to login page and see that link"`
+
+- **What we built**:
+  1. Added `DocumentShareLink` (`document_share_links` table) in [models.py](backend/app/models.py) and link management/resolution routes (`GET/POST /api/documents/<doc_id>/links`, `PATCH/DELETE /api/documents/<doc_id>/links/<link_id>`, and token resolution inside `/api/shares/<token>`, `/view`, `/download`) in [shares.py](backend/app/routes/shares.py), granting access strictly to that single document via its secret `link_token` without exposing `/api/documents/<doc_id>` or other vault items.
+  2. Updated [ShareModal.jsx](frontend/src/components/ShareModal.jsx) and [client.js](frontend/src/api/client.js) with a **Share via Link** generator (create new link with `View Only` or `View & Download`, auto-copy URL, edit permissions, revoke link anytime).
+  3. Fixed [AuthPage.jsx](frontend/src/pages/AuthPage.jsx) so clicking `Create account` / `Have an account?` preserves `?next=/shared/<token>` across login and registration, shows a prompt explaining account sign-in/signup is needed to view the shared link, and auto-opens the secure document viewer in [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx) upon return.
+  4. Added automated backend tests in [test_share_links.py](backend/tests/test_share_links.py) verifying link-only isolation, permission enforcement (`view` vs `download`), immediate revocation, and newly registered users accessing shared links.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

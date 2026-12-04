@@ -77,6 +77,16 @@ export default function AuthPage({ mode = "login" }) {
                 : "Please enter your details"}
             </p>
 
+            {nextPath.startsWith("/shared/") && (
+              <div className="alert alert-info" style={{ marginBottom: 14, fontSize: "0.84rem" }}>
+                <span>
+                  {isRegister
+                    ? "Create a free TrustVault account to view the shared file link."
+                    : "Sign in (or create an account below) to open the shared file link."}
+                </span>
+              </div>
+            )}
+
             {error && (
               <div className="alert alert-error" style={{ marginBottom: 16 }}>
                 <span>{error}</span>
@@ -165,7 +175,7 @@ export default function AuthPage({ mode = "login" }) {
                 </label>
 
                 <Link
-                  to={isRegister ? "/login" : "/register"}
+                  to={isRegister ? `/login${location.search}` : `/register${location.search}`}
                   className="auth-inline-link"
                 >
                   {isRegister ? "Have an account?" : "Create account"}

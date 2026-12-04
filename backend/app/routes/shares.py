@@ -2,7 +2,7 @@ import secrets
 from datetime import datetime, timezone
 from flask import Blueprint, Response, g, jsonify, request
 from ..extensions import db
-from ..models import Document, DocumentShare, User
+from ..models import Document, DocumentShare, DocumentShareLink, User
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import require_auth
 from ..services.authz_service import VALID_SHARE_PERMISSIONS, authorize_document_manage
@@ -248,25 +248,192 @@ def revoke_share_by_user(doc_id: str):
     return jsonify({"share": share.to_dict(), "message": "Access revoked immediately"}), 200
 
 
-def _resolve_active_share_for_token(token: str, user: User):
-    share = DocumentShare.query.filter_by(share_token=token).first()
-    if not share:
-        return None, None, "invalid_share_token"
-    doc = db.session.get(Document, share.document_id)
+@shares_bp.route("/api/documents/<doc_id>/links", methods=["GET"])
+@require_auth
+def list_share_links(doc_id: str):
+    doc = db.session.get(Document, doc_id)
     if not doc:
-        return None, None, "document_not_found"
-    if share.shared_with_user_id != user.id and doc.owner_id != user.id:
-        return share, doc, "token_belongs_to_another_user"
-    if share.revoked_at is not None:
-        return share, doc, "share_token_revoked"
-    return share, doc, None
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    if not authorize_document_manage(user, doc):
+        return jsonify({"error": "Only the document owner can manage share links"}), 403
+
+    links = (
+        DocumentShareLink.query.filter_by(document_id=doc.id)
+        .order_by(DocumentShareLink.created_at.desc())
+        .all()
+    )
+    return jsonify({"links": [link.to_dict() for link in links]}), 200
+
+
+@shares_bp.route("/api/documents/<doc_id>/links", methods=["POST"])
+@require_auth
+def create_share_link(doc_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    if not authorize_document_manage(user, doc):
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="ACCESS_DENIED",
+            document_id=doc.id,
+            document_title=doc.title,
+            document_owner_id=doc.owner_id,
+            details={"endpoint": "create_share_link", "reason": "owner_or_admin_only", "ip": _client_ip()},
+            commit=True,
+        )
+        return jsonify({"error": "Only the document owner can create a share link"}), 403
+
+    data = request.get_json(silent=True) or {}
+    permission = (data.get("permission") or "view").strip().lower()
+    if permission not in VALID_SHARE_PERMISSIONS:
+        return jsonify({"error": "Permission must be 'view' or 'download'"}), 400
+
+    label = (data.get("label") or "").strip()[:120] or None
+
+    link = DocumentShareLink(
+        document_id=doc.id,
+        created_by_user_id=user.id,
+        label=label,
+        permission=permission,
+        link_token=secrets.token_urlsafe(32),
+    )
+    db.session.add(link)
+    db.session.flush()
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="SHARE",
+        document_id=doc.id,
+        document_title=doc.title,
+        document_owner_id=doc.owner_id,
+        permission=permission,
+        details={"via": "share_link", "link_id": link.id, "label": label, "ip": _client_ip()},
+    )
+    db.session.commit()
+
+    return jsonify({"link": link.to_dict()}), 201
+
+
+@shares_bp.route("/api/documents/<doc_id>/links/<link_id>", methods=["PATCH"])
+@require_auth
+def update_share_link(doc_id: str, link_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    if not authorize_document_manage(user, doc):
+        return jsonify({"error": "Only the document owner can modify share links"}), 403
+
+    link = DocumentShareLink.query.filter_by(id=link_id, document_id=doc.id).first()
+    if not link:
+        return jsonify({"error": "Share link not found"}), 404
+    if link.revoked_at is not None:
+        return jsonify({"error": "Cannot modify a revoked share link"}), 400
+
+    data = request.get_json(silent=True) or {}
+    prev_perm = link.permission
+    if "permission" in data:
+        permission = (data.get("permission") or "").strip().lower()
+        if permission not in VALID_SHARE_PERMISSIONS:
+            return jsonify({"error": "Permission must be 'view' or 'download'"}), 400
+        link.permission = permission
+    if "label" in data:
+        link.label = (data.get("label") or "").strip()[:120] or None
+    link.updated_at = datetime.now(timezone.utc)
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="SHARE",
+        document_id=doc.id,
+        document_title=doc.title,
+        document_owner_id=doc.owner_id,
+        permission=link.permission,
+        details={
+            "via": "share_link",
+            "updated": True,
+            "previous_permission": prev_perm,
+            "link_id": link.id,
+            "ip": _client_ip(),
+        },
+    )
+    db.session.commit()
+    return jsonify({"link": link.to_dict()}), 200
+
+
+@shares_bp.route("/api/documents/<doc_id>/links/<link_id>", methods=["DELETE"])
+@require_auth
+def revoke_share_link(doc_id: str, link_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    if not authorize_document_manage(user, doc):
+        return jsonify({"error": "Only the document owner can revoke share links"}), 403
+
+    link = DocumentShareLink.query.filter_by(id=link_id, document_id=doc.id).first()
+    if not link:
+        return jsonify({"error": "Share link not found"}), 404
+    if link.revoked_at is not None:
+        return jsonify({"error": "Share link is already revoked"}), 400
+
+    link.revoked_at = datetime.now(timezone.utc)
+    link.revoked_by_user_id = user.id
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="REVOKE",
+        document_id=doc.id,
+        document_title=doc.title,
+        document_owner_id=doc.owner_id,
+        permission=link.permission,
+        details={"via": "share_link", "link_id": link.id, "ip": _client_ip()},
+    )
+    db.session.commit()
+    return jsonify({"link": link.to_dict(), "message": "Share link revoked immediately"}), 200
+
+
+def _resolve_active_token(token: str, user: User):
+    """Resolve either an email-bound DocumentShare or a link-based DocumentShareLink."""
+    share = DocumentShare.query.filter_by(share_token=token).first()
+    if share:
+        doc = db.session.get(Document, share.document_id)
+        if not doc:
+            return None, None, "user_share", "document_not_found"
+        if share.shared_with_user_id != user.id and doc.owner_id != user.id:
+            return doc, None, "user_share", "token_belongs_to_another_user"
+        if share.revoked_at is not None:
+            return doc, None, "user_share", "share_token_revoked"
+        perm = "owner" if doc.owner_id == user.id else share.permission
+        return doc, perm, "user_share", None
+
+    link = DocumentShareLink.query.filter_by(link_token=token).first()
+    if link:
+        doc = db.session.get(Document, link.document_id)
+        if not doc:
+            return None, None, "share_link", "document_not_found"
+        if link.revoked_at is not None:
+            return doc, None, "share_link", "share_link_revoked"
+        perm = "owner" if doc.owner_id == user.id else link.permission
+        return doc, perm, "share_link", None
+
+    return None, None, "share_token", "invalid_share_token"
 
 
 @shares_bp.route("/api/shares/<share_token>", methods=["GET"])
 @require_auth
 def resolve_share_token(share_token: str):
     user = g.current_user
-    share, doc, err = _resolve_active_share_for_token(share_token, user)
+    doc, effective_perm, token_kind, err = _resolve_active_token(share_token, user)
     if err:
         if doc:
             record_audit_event(
@@ -276,14 +443,14 @@ def resolve_share_token(share_token: str):
                 document_id=doc.id,
                 document_title=doc.title,
                 document_owner_id=doc.owner_id,
-                details={"endpoint": "share_token", "reason": err, "ip": _client_ip()},
+                details={"endpoint": token_kind, "reason": err, "ip": _client_ip()},
                 commit=True,
             )
         return jsonify({"error": "Share link is revoked or unauthorized"}), 403
 
     payload = doc.to_dict()
-    payload["permission"] = "owner" if doc.owner_id == user.id else share.permission
-    payload["share_token"] = share.share_token
+    payload["permission"] = effective_perm
+    payload["share_token"] = share_token
     return jsonify({"document": payload}), 200
 
 
@@ -291,7 +458,7 @@ def resolve_share_token(share_token: str):
 @require_auth
 def view_via_share_token(share_token: str):
     user = g.current_user
-    share, doc, err = _resolve_active_share_for_token(share_token, user)
+    doc, effective_perm, token_kind, err = _resolve_active_token(share_token, user)
     if err:
         if doc:
             record_audit_event(
@@ -301,7 +468,7 @@ def view_via_share_token(share_token: str):
                 document_id=doc.id,
                 document_title=doc.title,
                 document_owner_id=doc.owner_id,
-                details={"endpoint": "share_token_view", "reason": err, "ip": _client_ip()},
+                details={"endpoint": f"{token_kind}_view", "reason": err, "ip": _client_ip()},
                 commit=True,
             )
         return jsonify({"error": "Share link is revoked or unauthorized"}), 403
@@ -316,7 +483,6 @@ def view_via_share_token(share_token: str):
     if resp is None:
         return jsonify({"error": "Stored file is unavailable"}), 404
 
-    effective_perm = "owner" if doc.owner_id == user.id else share.permission
     record_audit_event(
         actor_id=user.id,
         actor_email=user.email,
@@ -325,7 +491,7 @@ def view_via_share_token(share_token: str):
         document_title=doc.title,
         document_owner_id=doc.owner_id,
         permission=effective_perm,
-        details={"via": "share_token", "ip": _client_ip()},
+        details={"via": token_kind, "ip": _client_ip()},
         commit=True,
     )
 
@@ -337,7 +503,7 @@ def view_via_share_token(share_token: str):
 @require_auth
 def download_via_share_token(share_token: str):
     user = g.current_user
-    share, doc, err = _resolve_active_share_for_token(share_token, user)
+    doc, effective_perm, token_kind, err = _resolve_active_token(share_token, user)
     if err:
         if doc:
             record_audit_event(
@@ -347,12 +513,11 @@ def download_via_share_token(share_token: str):
                 document_id=doc.id,
                 document_title=doc.title,
                 document_owner_id=doc.owner_id,
-                details={"endpoint": "share_token_download", "reason": err, "ip": _client_ip()},
+                details={"endpoint": f"{token_kind}_download", "reason": err, "ip": _client_ip()},
                 commit=True,
             )
         return jsonify({"error": "Share link is revoked or unauthorized"}), 403
 
-    effective_perm = "owner" if doc.owner_id == user.id else share.permission
     if effective_perm not in ("owner", "download"):
         record_audit_event(
             actor_id=user.id,
@@ -363,7 +528,7 @@ def download_via_share_token(share_token: str):
             document_owner_id=doc.owner_id,
             permission=effective_perm,
             details={
-                "endpoint": "share_token_download",
+                "endpoint": f"{token_kind}_download",
                 "reason": "view_only_cannot_download",
                 "ip": _client_ip(),
             },
@@ -388,7 +553,7 @@ def download_via_share_token(share_token: str):
         document_title=doc.title,
         document_owner_id=doc.owner_id,
         permission=effective_perm,
-        details={"via": "share_token", "ip": _client_ip()},
+        details={"via": token_kind, "ip": _client_ip()},
         commit=True,
     )
 

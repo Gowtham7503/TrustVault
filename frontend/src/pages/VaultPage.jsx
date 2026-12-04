@@ -602,7 +602,7 @@ export default function VaultPage() {
                   type="button"
                   className="drive-sel-action"
                   onClick={() => setShareDoc(selectedItem.item)}
-                  title="Share & Revoke"
+                  title="Share & Create Link"
                 >
                   <UserPlus size={16} />
                 </button>
@@ -1214,7 +1214,7 @@ export default function VaultPage() {
                 }}
               >
                 <UserPlus size={15} />
-                <span>Share &amp; Revoke</span>
+                <span>Share &amp; Create Link</span>
               </button>
               <button
                 type="button"

@@ -19,6 +19,7 @@ export default function ShareLinkPage() {
       try {
         const data = await api.resolveShareToken(token);
         setDoc(data.document);
+        setViewerOpen(true);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -32,17 +33,19 @@ export default function ShareLinkPage() {
 
   return (
     <AppShell>
-      <div className="page-header">
+      <div className="page-header" style={{ padding: "20px 24px 0" }}>
         <div>
-          <h1 className="page-title">Authenticated Share Link</h1>
+          <h1 className="page-title">Shared File Link</h1>
           <p className="page-subtitle">
-            Share tokens are validated against live PostgreSQL permissions on every request.
+            Only holders of this active TrustVault link can access this file.
           </p>
         </div>
-        <Link to="/shared" className="btn btn-secondary btn-sm">
-          Back to Shared With Me
+        <Link to="/vault" className="btn btn-secondary btn-sm">
+          Go to My Vault
         </Link>
       </div>
+
+      <div style={{ padding: "16px 24px" }}>
 
       {loading && <p style={{ color: "#64748b" }}>Validating share token on server...</p>}
 
@@ -103,6 +106,7 @@ export default function ShareLinkPage() {
           </div>
         </div>
       )}
+      </div>
 
       {viewerOpen && doc && (
         <DocumentViewerModal

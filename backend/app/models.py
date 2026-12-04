@@ -145,6 +145,12 @@ class Document(db.Model):
         cascade="all, delete-orphan",
         lazy="dynamic",
     )
+    share_links = db.relationship(
+        "DocumentShareLink",
+        back_populates="document",
+        cascade="all, delete-orphan",
+        lazy="dynamic",
+    )
 
     def to_dict(self, include_share_count: bool = False) -> dict:
         data = {
@@ -162,9 +168,10 @@ class Document(db.Model):
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
         if include_share_count:
-            data["active_share_count"] = self.shares.filter(
-                DocumentShare.revoked_at.is_(None)
-            ).count()
+            user_shares = self.shares.filter(DocumentShare.revoked_at.is_(None)).count()
+            link_shares = self.share_links.filter(DocumentShareLink.revoked_at.is_(None)).count()
+            data["active_share_count"] = user_shares + link_shares
+            data["active_link_count"] = link_shares
         return data
 
 
@@ -223,6 +230,53 @@ class DocumentShare(db.Model):
             ),
             "permission": self.permission,
             "share_token": self.share_token,
+            "is_active": self.revoked_at is None,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "revoked_at": self.revoked_at.isoformat() if self.revoked_at else None,
+        }
+
+
+class DocumentShareLink(db.Model):
+    """Secret link granting signed-in holders access strictly to one document."""
+
+    __tablename__ = "document_share_links"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_uuid)
+    document_id = db.Column(
+        db.String(36),
+        db.ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_by_user_id = db.Column(
+        db.String(36),
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    label = db.Column(db.String(120), nullable=True)
+    permission = db.Column(db.String(20), nullable=False, default="view")  # 'view' or 'download'
+    link_token = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = db.Column(
+        db.DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+    revoked_at = db.Column(db.DateTime(timezone=True), nullable=True, index=True)
+    revoked_by_user_id = db.Column(
+        db.String(36),
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    document = db.relationship("Document", back_populates="share_links", lazy="joined")
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "document_id": self.document_id,
+            "label": self.label,
+            "permission": self.permission,
+            "link_token": self.link_token,
             "is_active": self.revoked_at is None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,

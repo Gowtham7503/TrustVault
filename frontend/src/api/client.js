@@ -88,6 +88,14 @@ export const api = {
   revokeShare: (docId, shareId) =>
     apiRequest(`/api/documents/${docId}/shares/${shareId}`, { method: "DELETE" }),
 
+  listShareLinks: (docId) => apiRequest(`/api/documents/${docId}/links`),
+  createShareLink: (docId, payload) =>
+    apiRequest(`/api/documents/${docId}/links`, { method: "POST", body: payload }),
+  updateShareLink: (docId, linkId, payload) =>
+    apiRequest(`/api/documents/${docId}/links/${linkId}`, { method: "PATCH", body: payload }),
+  revokeShareLink: (docId, linkId) =>
+    apiRequest(`/api/documents/${docId}/links/${linkId}`, { method: "DELETE" }),
+
   resolveShareToken: (token) => apiRequest(`/api/shares/${token}`),
 
   listAuditLogs: (params = {}) => {

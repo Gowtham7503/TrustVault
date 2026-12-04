@@ -1,41 +1,116 @@
-import React, { useEffect, useState } from "react";
-import { Copy, Check, ShieldAlert, UserPlus, X } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { Check, Copy, Link2, Plus, ShieldAlert, UserPlus, X } from "lucide-react";
 import { api } from "../api/client";
 
 export default function ShareModal({ doc, onClose, onUpdated }) {
+  const [links, setLinks] = useState([]);
   const [shares, setShares] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Create link state
+  const [linkPermission, setLinkPermission] = useState("view");
+  const [linkLabel, setLinkLabel] = useState("");
+  const [creatingLink, setCreatingLink] = useState(false);
+
+  // Email share state
   const [email, setEmail] = useState("");
   const [permission, setPermission] = useState("view");
   const [submitting, setSubmitting] = useState(false);
+
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [copiedId, setCopiedId] = useState("");
 
-  const loadShares = async () => {
+  const loadAll = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const data = await api.listShares(doc.id);
-      setShares(data.shares);
+      const [linksRes, sharesRes] = await Promise.all([
+        api.listShareLinks(doc.id),
+        api.listShares(doc.id),
+      ]);
+      setLinks(linksRes.links || []);
+      setShares(sharesRes.shares || []);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  };
+  }, [doc.id]);
 
   useEffect(() => {
-    loadShares();
-  }, [doc.id]);
+    loadAll();
+  }, [loadAll]);
+
+  const copyUrl = async (id, token) => {
+    const url = `${window.location.origin}/shared/${token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // Clipboard API may be unavailable in non-HTTPS contexts
+    }
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(""), 2200);
+    return url;
+  };
+
+  const handleCreateLink = async (e) => {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    setCreatingLink(true);
+    try {
+      const res = await api.createShareLink(doc.id, {
+        permission: linkPermission,
+        label: linkLabel.trim(),
+      });
+      setLinkLabel("");
+      await loadAll();
+      onUpdated?.();
+      if (res?.link) {
+        await copyUrl(res.link.id, res.link.link_token);
+        setNotice("New file share link created and copied to clipboard.");
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCreatingLink(false);
+    }
+  };
+
+  const handleChangeLinkPerm = async (linkId, nextPerm) => {
+    setError("");
+    setNotice("");
+    try {
+      await api.updateShareLink(doc.id, linkId, { permission: nextPerm });
+      await loadAll();
+      onUpdated?.();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleRevokeLink = async (linkId) => {
+    setError("");
+    setNotice("");
+    try {
+      await api.revokeShareLink(doc.id, linkId);
+      await loadAll();
+      onUpdated?.();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   const handleGrant = async (e) => {
     e.preventDefault();
     setError("");
+    setNotice("");
     setSubmitting(true);
     try {
       await api.shareDocument(doc.id, { email, permission });
       setEmail("");
-      await loadShares();
+      await loadAll();
       onUpdated?.();
     } catch (err) {
       setError(err.message);
@@ -48,7 +123,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     setError("");
     try {
       await api.shareDocument(doc.id, { email: targetEmail, permission: nextPerm });
-      await loadShares();
+      await loadAll();
       onUpdated?.();
     } catch (err) {
       setError(err.message);
@@ -59,28 +134,21 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     setError("");
     try {
       await api.revokeShare(doc.id, shareId);
-      await loadShares();
+      await loadAll();
       onUpdated?.();
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const copyShareLink = (share) => {
-    const url = `${window.location.origin}/shared/${share.share_token}`;
-    navigator.clipboard.writeText(url);
-    setCopiedId(share.id);
-    setTimeout(() => setCopiedId(""), 2000);
-  };
-
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">
-      <div className="modal-panel">
+      <div className="modal-panel" style={{ maxWidth: 640 }}>
         <div className="modal-header">
           <div>
-            <h2 className="modal-title">Manage Access — {doc.title}</h2>
+            <h2 className="modal-title">Share &amp; Link Access — {doc.title}</h2>
             <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 2 }}>
-              Private by default. Only explicitly active shares can view or download.
+              Only users with an active share link or explicit permission can open this file.
             </div>
           </div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
@@ -90,58 +158,150 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
 
         <div className="modal-body">
           {error && (
-            <div className="alert alert-error">
+            <div className="alert alert-error" style={{ marginBottom: 14 }}>
               <span>{error}</span>
             </div>
           )}
+          {notice && (
+            <div className="alert alert-success" style={{ marginBottom: 14 }}>
+              <span>{notice}</span>
+            </div>
+          )}
 
-          <form onSubmit={handleGrant} style={{ marginBottom: 24 }}>
-            <label className="form-label" htmlFor="share-email">
-              Grant Access to Colleague
-            </label>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {/* Section 1: Create Share Link */}
+          <div style={{ marginBottom: 24 }}>
+            <h3 style={{ fontSize: "0.86rem", textTransform: "uppercase", color: "#64748b", margin: "0 0 10px", display: "flex", alignItems: "center", gap: 6 }}>
+              <Link2 size={14} />
+              Share via Link (Only holders of this link can access)
+            </h3>
+
+            <form onSubmit={handleCreateLink} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
               <input
-                id="share-email"
-                type="email"
-                required
-                placeholder="colleague@company.com"
+                type="text"
+                placeholder="Optional label (e.g. Review copy)"
                 className="form-input"
-                style={{ flex: "1 1 220px" }}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                style={{ flex: "1 1 180px" }}
+                value={linkLabel}
+                onChange={(e) => setLinkLabel(e.target.value)}
               />
               <select
                 className="form-select"
-                style={{ width: 160 }}
-                value={permission}
-                onChange={(e) => setPermission(e.target.value)}
+                style={{ width: 155 }}
+                value={linkPermission}
+                onChange={(e) => setLinkPermission(e.target.value)}
               >
                 <option value="view">View Only</option>
                 <option value="download">View &amp; Download</option>
               </select>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={submitting}
-              >
-                <UserPlus size={15} />
-                {submitting ? "Sharing..." : "Share"}
+              <button type="submit" className="btn btn-primary" disabled={creatingLink}>
+                <Plus size={15} />
+                {creatingLink ? "Creating..." : "Create Link"}
               </button>
-            </div>
-          </form>
+            </form>
 
-          <h3 style={{ fontSize: "0.86rem", textTransform: "uppercase", color: "#64748b", margin: "0 0 12px" }}>
-            Access History &amp; Active Shares
-          </h3>
+            {loading ? (
+              <p style={{ color: "#64748b", fontSize: "0.86rem" }}>Loading links...</p>
+            ) : links.length === 0 ? (
+              <div className="alert alert-info" style={{ fontSize: "0.84rem" }}>
+                <span>No share links created yet for this file.</span>
+              </div>
+            ) : (
+              links.map((lk) => {
+                const fullUrl = `${window.location.origin}/shared/${lk.link_token}`;
+                return (
+                  <div className="share-row" key={lk.id}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: "0.86rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {lk.label ? `${lk.label} — ` : ""}
+                        <span style={{ fontWeight: 500, color: "#4b50ff" }}>{fullUrl}</span>
+                      </div>
+                      <div style={{ fontSize: "0.76rem", color: "#64748b", marginTop: 3 }}>
+                        {lk.is_active ? (
+                          <span className={`badge ${lk.permission === "download" ? "badge-download" : "badge-view"}`}>
+                            {lk.permission === "download" ? "Link: Can Download" : "Link: View Only"}
+                          </span>
+                        ) : (
+                          <span className="badge badge-revoked">
+                            <ShieldAlert size={12} />
+                            Revoked {new Date(lk.revoked_at).toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                    </div>
 
-          {loading ? (
-            <p style={{ color: "#64748b", fontSize: "0.9rem" }}>Loading shares...</p>
-          ) : shares.length === 0 ? (
-            <div className="alert alert-info">
-              <span>This document is private. No colleagues have access yet.</span>
-            </div>
-          ) : (
-            shares.map((s) => (
+                    {lk.is_active && (
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <select
+                          className="form-select"
+                          style={{ width: 122, padding: "6px 10px", fontSize: "0.78rem" }}
+                          value={lk.permission}
+                          onChange={(e) => handleChangeLinkPerm(lk.id, e.target.value)}
+                        >
+                          <option value="view">View Only</option>
+                          <option value="download">Download</option>
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => copyUrl(lk.id, lk.link_token)}
+                          title="Copy file share link"
+                        >
+                          {copiedId === lk.id ? <Check size={13} /> : <Copy size={13} />}
+                          {copiedId === lk.id ? "Copied" : "Copy Link"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => handleRevokeLink(lk.id)}
+                        >
+                          Revoke
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: 20 }}>
+            <h3 style={{ fontSize: "0.86rem", textTransform: "uppercase", color: "#64748b", margin: "0 0 10px" }}>
+              Share Directly by Email
+            </h3>
+
+            <form onSubmit={handleGrant} style={{ marginBottom: 16 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input
+                  id="share-email"
+                  type="email"
+                  required
+                  placeholder="colleague@company.com"
+                  className="form-input"
+                  style={{ flex: "1 1 200px" }}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+                <select
+                  className="form-select"
+                  style={{ width: 155 }}
+                  value={permission}
+                  onChange={(e) => setPermission(e.target.value)}
+                >
+                  <option value="view">View Only</option>
+                  <option value="download">View &amp; Download</option>
+                </select>
+                <button
+                  type="submit"
+                  className="btn btn-secondary"
+                  disabled={submitting}
+                >
+                  <UserPlus size={15} />
+                  {submitting ? "Sharing..." : "Share"}
+                </button>
+              </div>
+            </form>
+
+            {shares.map((s) => (
               <div className="share-row" key={s.id}>
                 <div>
                   <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>
@@ -165,7 +325,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                   <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                     <select
                       className="form-select"
-                      style={{ width: 132, padding: "6px 10px", fontSize: "0.78rem" }}
+                      style={{ width: 122, padding: "6px 10px", fontSize: "0.78rem" }}
                       value={s.permission}
                       onChange={(e) => handleChangePerm(s.shared_with_email, e.target.value)}
                     >
@@ -175,7 +335,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => copyShareLink(s)}
+                      onClick={() => copyUrl(s.id, s.share_token)}
                       title="Copy authenticated share link"
                     >
                       {copiedId === s.id ? <Check size={13} /> : <Copy size={13} />}
@@ -191,8 +351,8 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                   </div>
                 )}
               </div>
-            ))
-          )}
+            ))}
+          </div>
         </div>
       </div>
     </div>
