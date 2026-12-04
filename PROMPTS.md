@@ -261,6 +261,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   3. **Client-Side Decryption for Preview & Download**: Updated [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx), [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), [SharedPage.jsx](frontend/src/pages/SharedPage.jsx), [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx), and [ShareModal.jsx](frontend/src/components/ShareModal.jsx) so previews and downloads fetch encrypted ciphertext from `/view` or `/download` (enforcing server permissions & audit logging) and decrypt locally in the browser.
   4. **Database & API Support + Tests**: Added E2EE envelope columns (`users.public_key`, `encrypted_private_key`, `key_salt`, `documents.is_e2ee`, `encryption_alg`, `encryption_iv`, `owner_wrapped_dek`, `plaintext_sha256`, `document_shares.encrypted_dek`, `key_sender_public_key`, `document_share_links.encrypted_dek`) in [models.py](backend/app/models.py) & [db_migrate.py](backend/app/db_migrate.py), and verified ciphertext-only server storage + wrapped-DEK flows in [test_e2ee.py](backend/tests/test_e2ee.py).
 
+### Prompt 38
+> `"the file is opening in the background before i typed my password"`
+
+- **What went wrong & what we fixed**:
+  - [AppShell.jsx](frontend/src/components/AppShell.jsx) rendered `{children}` (`VaultPage`, `SharedPage`, `ShareLinkPage`, `DocumentViewerModal`) behind the `"Unlock End-to-End Encrypted Vault"` modal backdrop while `e2eeNeedsUnlock` was true, allowing workspace routes and shared file viewers to mount and load in the background before the user entered their password.
+  - Updated [AppShell.jsx](frontend/src/components/AppShell.jsx) to gate `{children}` completely behind a dedicated locked screen whenever `e2eeNeedsUnlock && !skipUnlockModal` is true (with only `Unlock Vault` and `Sign Out`), so no files, folders, or viewers mount or fetch until the user unlocks their E2EE key with their password.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

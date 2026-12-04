@@ -58,7 +58,7 @@ export default function ShareLinkPage() {
   };
 
   return (
-    <AppShell skipUnlockModal={Boolean(linkSecret)}>
+    <AppShell>
       <div className="page-header" style={{ padding: "20px 24px 0" }}>
         <div>
           <h1 className="page-title">Shared File Link</h1>
