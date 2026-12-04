@@ -294,7 +294,7 @@ def get_avatar_dir() -> str:
 
 
 def save_avatar_image(file_storage) -> str:
-    """Validate and save a profile picture inside UPLOAD_DIR/avatars."""
+    """Validate and save a profile picture in Supabase Storage or UPLOAD_DIR/avatars."""
     sanitized = sanitize_display_filename(file_storage.filename)
     _, ext = os.path.splitext(sanitized.lower())
     if ext not in ALLOWED_AVATAR_EXTS:
@@ -305,6 +305,11 @@ def save_avatar_image(file_storage) -> str:
         raise ValueError("Profile image cannot be empty")
     if len(raw_bytes) > MAX_AVATAR_BYTES:
         raise ValueError("Profile image must be 5 MB or smaller")
+
+    if _supabase_storage_configured():
+        object_key = f"avatars/{uuid.uuid4()}{ext}"
+        _upload_to_supabase(object_key, raw_bytes, ALLOWED_AVATAR_EXTS[ext])
+        return f"{SUPABASE_STORAGE_PREFIX}{object_key}"
 
     avatar_dir = get_avatar_dir()
     filename = f"{uuid.uuid4()}{ext}"
@@ -327,8 +332,28 @@ def resolve_avatar_path(filename: str) -> Tuple[str, str]:
     return candidate, mime
 
 
+def read_avatar_bytes(filename: str) -> Optional[Tuple[bytes, str]]:
+    """Load avatar image bytes and MIME type from Supabase Storage or local disk."""
+    if not filename:
+        return None
+    _, ext = os.path.splitext(filename.lower())
+    mime = ALLOWED_AVATAR_EXTS.get(ext, "application/octet-stream")
+    if filename.startswith(SUPABASE_STORAGE_PREFIX):
+        raw_bytes = _download_from_supabase(filename[len(SUPABASE_STORAGE_PREFIX) :])
+        return (raw_bytes, mime) if raw_bytes is not None else None
+
+    path, local_mime = resolve_avatar_path(filename)
+    if not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        return f.read(), local_mime
+
+
 def delete_avatar_file(filename: str) -> None:
     if not filename:
+        return
+    if filename.startswith(SUPABASE_STORAGE_PREFIX):
+        _delete_from_supabase(filename[len(SUPABASE_STORAGE_PREFIX) :])
         return
     path, _ = resolve_avatar_path(filename)
     if os.path.exists(path):

@@ -1,7 +1,9 @@
 import os
+import re
 from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
 from sqlalchemy import text
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash
 from .config import Config
 from .db_migrate import init_database_and_triggers
@@ -12,6 +14,21 @@ from .routes.auth import auth_bp
 from .routes.documents import documents_bp
 from .routes.folders import folders_bp
 from .routes.shares import shares_bp
+
+
+def _parse_cors_origins(raw_origins: str):
+    """Normalize comma-separated CORS origins, supporting wildcard subdomains like https://*.vercel.app."""
+    parsed = []
+    for item in (raw_origins or "").split(","):
+        origin = item.strip().rstrip("/")
+        if not origin:
+            continue
+        if "*" in origin:
+            pattern = "^" + re.escape(origin).replace(r"\*", "[^/]+") + "$"
+            parsed.append(re.compile(pattern))
+        else:
+            parsed.append(origin)
+    return parsed or "*"
 
 
 def _seed_admin(app: Flask) -> None:
@@ -37,18 +54,21 @@ def _seed_admin(app: Flask) -> None:
 def create_app(config_class=Config) -> Flask:
     app = Flask(__name__, static_folder=None)
     app.config.from_object(config_class)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
     os.makedirs(app.config["UPLOAD_DIR"], exist_ok=True)
     db.init_app(app)
 
-    origins = [
-        o.strip()
-        for o in (app.config.get("FRONTEND_ORIGIN") or "").split(",")
-        if o.strip()
-    ]
+    origins = _parse_cors_origins(app.config.get("FRONTEND_ORIGIN") or "")
     CORS(
         app,
-        resources={r"/api/*": {"origins": origins or "*"}},
+        resources={
+            r"/api/*": {
+                "origins": origins,
+                "methods": ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+                "allow_headers": ["Content-Type", "Authorization"],
+            }
+        },
         supports_credentials=True,
     )
 

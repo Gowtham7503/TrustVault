@@ -220,6 +220,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   3. Updated [AppShell.jsx](frontend/src/components/AppShell.jsx) `.drive-storage-box` to show live storage usage (`X of 100 MB used` + `10 MB max per file`) and added client-side pre-checks + updated modal labels in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx).
   4. Added automated quota and file-size limit tests in [test_storage_limits.py](backend/tests/test_storage_limits.py).
 
+### Prompt 33
+> `"make this vercel and render deployable project"`
+
+- **What we built**:
+  1. Configured Render backend Blueprint ([render.yaml](render.yaml)) with `rootDir: backend`, `gunicorn --preload`, `/api/health` health check, `COOKIE_SECURE=true`, `COOKIE_SAMESITE=None`, and Postgres/Supabase Storage env vars, plus `ProxyFix`, wildcard/trailing-slash CORS normalization ([__init__.py](backend/app/__init__.py)), DB `pool_recycle` ([config.py](backend/app/config.py)), and advisory lock migration safety ([db_migrate.py](backend/app/db_migrate.py)).
+  2. Extended [storage_service.py](backend/app/services/storage_service.py) & [auth.py](backend/app/routes/auth.py) so profile avatars also persist in Supabase Storage when configured across Render restarts.
+  3. Configured Vercel deployment via both root [vercel.json](vercel.json) and [frontend/vercel.json](frontend/vercel.json) (removing the broken placeholder backend domain rewrite so direct 10 MB uploads to Render aren't capped by Vercel's proxy limit), added [frontend/.env.example](frontend/.env.example), supported both `VITE_API_BASE` and `VITE_API_BASE_URL` in [client.js](frontend/src/api/client.js), and documented Render + Vercel deployment steps in [README.md](README.md).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

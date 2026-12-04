@@ -11,6 +11,7 @@ def init_database_and_triggers(app) -> None:
 
         if dialect == "postgresql":
             with db.engine.begin() as conn:
+                conn.execute(text("SELECT pg_advisory_xact_lock(88421077)"))
                 conn.execute(
                     text(
                         """
@@ -47,6 +48,7 @@ def init_database_and_triggers(app) -> None:
                 raw_conn = db.engine.raw_connection()
                 try:
                     with raw_conn.cursor() as cur:
+                        cur.execute("SELECT pg_advisory_xact_lock(88421077)")
                         cur.execute(sql_script)
                     raw_conn.commit()
                 finally:

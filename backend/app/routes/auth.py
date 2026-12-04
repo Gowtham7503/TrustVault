@@ -1,4 +1,3 @@
-import os
 from datetime import datetime, timezone
 from flask import Blueprint, Response, g, jsonify, make_response, request
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -13,7 +12,7 @@ from ..services.auth_service import (
 )
 from ..services.storage_service import (
     delete_avatar_file,
-    resolve_avatar_path,
+    read_avatar_bytes,
     save_avatar_image,
 )
 
@@ -173,12 +172,10 @@ def get_avatar(user_id: str):
     if not target_user or not target_user.avatar_filename:
         return jsonify({"error": "Avatar not found"}), 404
 
-    path, mime = resolve_avatar_path(target_user.avatar_filename)
-    if not os.path.exists(path):
+    loaded = read_avatar_bytes(target_user.avatar_filename)
+    if loaded is None:
         return jsonify({"error": "Avatar file unavailable"}), 404
-
-    with open(path, "rb") as f:
-        image_bytes = f.read()
+    image_bytes, mime = loaded
 
     resp = Response(image_bytes, mimetype=mime, status=200)
     resp.headers["Cache-Control"] = "public, max-age=3600"
