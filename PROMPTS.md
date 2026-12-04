@@ -199,6 +199,7 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. Added persistent profile picture upload/serve/delete endpoints (`POST/DELETE /api/auth/avatar`, `GET /api/auth/avatar/<user_id>`) and `users.avatar_filename` column (with PostgreSQL/SQLite migrations).
   2. Extended `/api/folders/browse` and `/api/folders/vault/*` to include `all_documents` so the left navigation sidebar renders both folders and files in their exact hierarchy.
   3. Redesigned `AppShell.jsx` so the top bar contains only the TrustVault logo (left), a centered search bar (middle), and a profile button with a default Person SVG avatar (right) that opens a profile overlay containing `Upload Photo`, `My Documents`, `Shared With Me`, `Audit Trail`, and `Sign Out`.
+- **Windows file-lock bug caught by test**: `test_profile_avatar_upload_and_removal` failed with `PermissionError: [WinError 32]` when deleting an avatar right after `send_file(path)` in Flask's test client held an open file handle. Fixed `get_avatar()` in [auth.py](backend/app/routes/auth.py) to read avatar bytes inside `with open(path, "rb")` and return a `Response`, releasing the OS handle immediately.
 
 ---
 

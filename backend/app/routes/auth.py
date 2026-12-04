@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timezone
-from flask import Blueprint, g, jsonify, make_response, request, send_file
+from flask import Blueprint, Response, g, jsonify, make_response, request
 from werkzeug.security import check_password_hash, generate_password_hash
 from ..extensions import db
 from ..models import User
@@ -177,6 +177,10 @@ def get_avatar(user_id: str):
     if not os.path.exists(path):
         return jsonify({"error": "Avatar file unavailable"}), 404
 
-    resp = send_file(path, mimetype=mime, max_age=3600)
+    with open(path, "rb") as f:
+        image_bytes = f.read()
+
+    resp = Response(image_bytes, mimetype=mime, status=200)
+    resp.headers["Cache-Control"] = "public, max-age=3600"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     return resp
