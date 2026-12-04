@@ -104,8 +104,35 @@ export default function VaultPage() {
   const [shareDoc, setShareDoc] = useState(null);
   const [viewerDoc, setViewerDoc] = useState(null);
   const [auditDoc, setAuditDoc] = useState(null);
+  const [contextMenu, setContextMenu] = useState(null); // { x, y, type: 'folder'|'file', item }
 
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!contextMenu) return undefined;
+    const closeMenu = () => setContextMenu(null);
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+    window.addEventListener("click", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("click", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [contextMenu]);
+
+  const openContextMenu = (e, type, item) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const menuWidth = 210;
+    const menuHeight = type === "folder" ? 150 : 270;
+    const x = Math.min(e.clientX, window.innerWidth - menuWidth - 12);
+    const y = Math.min(e.clientY, window.innerHeight - menuHeight - 12);
+    setContextMenu({ x: Math.max(12, x), y: Math.max(12, y), type, item });
+  };
 
   const fetchHierarchy = useCallback(async (folderId = currentFolderId) => {
     setLoading(true);
@@ -491,17 +518,18 @@ export default function VaultPage() {
                     <th>Access</th>
                     <th>Size / Items</th>
                     <th>Updated</th>
-                    <th style={{ textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredFolders.map((folder, idx) => {
                     const accent = FOLDER_ACCENTS[idx % FOLDER_ACCENTS.length];
+                    const isSelected = contextMenu?.type === "folder" && contextMenu?.item?.id === folder.id;
                     return (
                       <tr
                         key={folder.id}
-                        className="fm-row fm-row--folder"
+                        className={`fm-row fm-row--folder ${isSelected ? "fm-row--selected" : ""}`}
                         onDoubleClick={() => navigateToFolder(folder.id)}
+                        onContextMenu={(e) => openContextMenu(e, "folder", folder)}
                       >
                         <td>
                           <button
@@ -524,44 +552,20 @@ export default function VaultPage() {
                         <td style={{ color: "#64748b", whiteSpace: "nowrap" }}>
                           {new Date(folder.created_at).toLocaleDateString()}
                         </td>
-                        <td>
-                          <div className="fm-row-actions">
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => navigateToFolder(folder.id)}
-                            >
-                              Open
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => {
-                                setRenameTarget(folder);
-                                setRenameValue(folder.name);
-                              }}
-                              title="Rename folder"
-                            >
-                              <Edit3 size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              onClick={() => handleDeleteFolder(folder)}
-                              title="Delete folder"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
                       </tr>
                     );
                   })}
 
                   {filteredDocuments.map((doc) => {
                     const isShared = (doc.active_share_count || 0) > 0;
+                    const isSelected = contextMenu?.type === "file" && contextMenu?.item?.id === doc.id;
                     return (
-                      <tr key={doc.id} className="fm-row">
+                      <tr
+                        key={doc.id}
+                        className={`fm-row ${isSelected ? "fm-row--selected" : ""}`}
+                        onDoubleClick={() => setViewerDoc(doc)}
+                        onContextMenu={(e) => openContextMenu(e, "file", doc)}
+                      >
                         <td>
                           <button
                             type="button"
@@ -594,206 +598,83 @@ export default function VaultPage() {
                         <td style={{ color: "#64748b", whiteSpace: "nowrap" }}>
                           {new Date(doc.created_at).toLocaleDateString()}
                         </td>
-                        <td>
-                          <div className="fm-row-actions">
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => setViewerDoc(doc)}
-                              title="Preview"
-                            >
-                              <Eye size={13} />
-                            </button>
-                            <a
-                              href={apiUrl(`/api/documents/${doc.id}/download`)}
-                              download={doc.original_filename}
-                              className="btn btn-secondary btn-sm"
-                              title="Download"
-                            >
-                              <Download size={13} />
-                            </a>
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() => setShareDoc(doc)}
-                            >
-                              <Users size={13} />
-                              Share
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => {
-                                setMoveDoc(doc);
-                                setMoveDestId(doc.folder_id || "");
-                              }}
-                              title="Move to folder"
-                            >
-                              <FolderInput size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => setAuditDoc(doc)}
-                              title="Audit log"
-                            >
-                              <ShieldCheck size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              onClick={() => handleDeleteDoc(doc)}
-                              title="Delete file"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
+              <div className="fm-hint-bar">
+                Tip: Right-click any folder or file for actions (Open, Preview, Download, Share, Rename, Move, Audit, Delete).
+              </div>
             </div>
           ) : (
-            <div className="doc-grid">
-              {filteredFolders.map((folder, idx) => {
-                const accent = FOLDER_ACCENTS[idx % FOLDER_ACCENTS.length];
-                return (
-                  <div
-                    className="doc-card fm-grid-folder"
-                    key={folder.id}
-                    onDoubleClick={() => navigateToFolder(folder.id)}
-                  >
-                    <div className="doc-card-top">
-                      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                        <div className={`doc-folder-badge doc-folder-badge--${accent}`}>
-                          <Folder size={20} />
-                        </div>
-                        <div>
-                          <h3 className="doc-title">{folder.name}</h3>
-                          <div className="doc-meta">
-                            <span>{folder.folder_count} folders</span>
-                            <span>&bull;</span>
-                            <span>{folder.file_count} files</span>
+            <div>
+              <div className="doc-grid">
+                {filteredFolders.map((folder, idx) => {
+                  const accent = FOLDER_ACCENTS[idx % FOLDER_ACCENTS.length];
+                  const isSelected = contextMenu?.type === "folder" && contextMenu?.item?.id === folder.id;
+                  return (
+                    <div
+                      className={`doc-card fm-grid-item ${isSelected ? "fm-grid-item--selected" : ""}`}
+                      key={folder.id}
+                      onClick={() => navigateToFolder(folder.id)}
+                      onContextMenu={(e) => openContextMenu(e, "folder", folder)}
+                    >
+                      <div className="doc-card-top">
+                        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                          <div className={`doc-folder-badge doc-folder-badge--${accent}`}>
+                            <Folder size={20} />
+                          </div>
+                          <div>
+                            <h3 className="doc-title">{folder.name}</h3>
+                            <div className="doc-meta">
+                              <span>{folder.folder_count} folders</span>
+                              <span>&bull;</span>
+                              <span>{folder.file_count} files</span>
+                            </div>
                           </div>
                         </div>
+                        <span className="badge badge-private">Folder</span>
                       </div>
-                      <span className="badge badge-private">Folder</span>
                     </div>
+                  );
+                })}
 
-                    <div className="doc-actions">
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => navigateToFolder(folder.id)}
-                      >
-                        <FolderOpen size={14} />
-                        Open
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => {
-                          setRenameTarget(folder);
-                          setRenameValue(folder.name);
-                        }}
-                      >
-                        <Edit3 size={14} />
-                        Rename
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        onClick={() => handleDeleteFolder(folder)}
-                      >
-                        <Trash2 size={14} />
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {filteredDocuments.map((doc) => {
-                const isShared = (doc.active_share_count || 0) > 0;
-                return (
-                  <div className="doc-card" key={doc.id}>
-                    <div className="doc-card-top">
-                      <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-                        <div className="doc-folder-badge doc-folder-badge--blue">
-                          <FileText size={20} />
-                        </div>
-                        <div>
-                          <h3 className="doc-title">{doc.title}</h3>
-                          <div className="doc-meta">
-                            <span>{doc.original_filename}</span>
-                            <span>&bull;</span>
-                            <span>{formatBytes(doc.size_bytes)}</span>
+                {filteredDocuments.map((doc) => {
+                  const isShared = (doc.active_share_count || 0) > 0;
+                  const isSelected = contextMenu?.type === "file" && contextMenu?.item?.id === doc.id;
+                  return (
+                    <div
+                      className={`doc-card fm-grid-item ${isSelected ? "fm-grid-item--selected" : ""}`}
+                      key={doc.id}
+                      onClick={() => setViewerDoc(doc)}
+                      onContextMenu={(e) => openContextMenu(e, "file", doc)}
+                    >
+                      <div className="doc-card-top">
+                        <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                          <div className="doc-folder-badge doc-folder-badge--blue">
+                            <FileText size={20} />
+                          </div>
+                          <div>
+                            <h3 className="doc-title">{doc.title}</h3>
+                            <div className="doc-meta">
+                              <span>{doc.original_filename}</span>
+                              <span>&bull;</span>
+                              <span>{formatBytes(doc.size_bytes)}</span>
+                            </div>
                           </div>
                         </div>
+                        <span className={`badge ${isShared ? "badge-shared" : "badge-private"}`}>
+                          {isShared ? `Shared (${doc.active_share_count})` : "Private"}
+                        </span>
                       </div>
-                      <span className={`badge ${isShared ? "badge-shared" : "badge-private"}`}>
-                        {isShared ? `Shared (${doc.active_share_count})` : "Private"}
-                      </span>
                     </div>
-
-                    <div className="doc-actions">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setViewerDoc(doc)}
-                      >
-                        <Eye size={14} />
-                        Preview
-                      </button>
-                      <a
-                        href={apiUrl(`/api/documents/${doc.id}/download`)}
-                        download={doc.original_filename}
-                        className="btn btn-secondary btn-sm"
-                      >
-                        <Download size={14} />
-                        Download
-                      </a>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => setShareDoc(doc)}
-                      >
-                        <Users size={14} />
-                        Share
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => {
-                          setMoveDoc(doc);
-                          setMoveDestId(doc.folder_id || "");
-                        }}
-                      >
-                        <FolderInput size={14} />
-                        Move
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setAuditDoc(doc)}
-                      >
-                        <ShieldCheck size={14} />
-                        Audit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        onClick={() => handleDeleteDoc(doc)}
-                      >
-                        <Trash2 size={14} />
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+              <div className="fm-hint-bar" style={{ marginTop: 14 }}>
+                Tip: Click to open/preview, or right-click any folder or file for actions.
+              </div>
             </div>
           )}
         </section>
@@ -1028,6 +909,133 @@ export default function VaultPage() {
 
       {auditDoc && (
         <DocAuditModal doc={auditDoc} onClose={() => setAuditDoc(null)} />
+      )}
+
+      {/* Right-Click Floating Context Menu */}
+      {contextMenu && (
+        <div
+          className="fm-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          role="menu"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {contextMenu.type === "folder" ? (
+            <>
+              <button
+                type="button"
+                className="fm-ctx-item"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  navigateToFolder(target.id);
+                }}
+              >
+                <FolderOpen size={15} />
+                <span>Open Folder</span>
+              </button>
+              <button
+                type="button"
+                className="fm-ctx-item"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  setRenameTarget(target);
+                  setRenameValue(target.name);
+                }}
+              >
+                <Edit3 size={15} />
+                <span>Rename</span>
+              </button>
+              <div className="fm-ctx-divider" />
+              <button
+                type="button"
+                className="fm-ctx-item fm-ctx-item--danger"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  handleDeleteFolder(target);
+                }}
+              >
+                <Trash2 size={15} />
+                <span>Delete Folder</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="fm-ctx-item"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  setViewerDoc(target);
+                }}
+              >
+                <Eye size={15} />
+                <span>Preview</span>
+              </button>
+              <a
+                href={apiUrl(`/api/documents/${contextMenu.item.id}/download`)}
+                download={contextMenu.item.original_filename}
+                className="fm-ctx-item"
+                onClick={() => setContextMenu(null)}
+              >
+                <Download size={15} />
+                <span>Download</span>
+              </a>
+              <button
+                type="button"
+                className="fm-ctx-item"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  setShareDoc(target);
+                }}
+              >
+                <Users size={15} />
+                <span>Share &amp; Revoke</span>
+              </button>
+              <button
+                type="button"
+                className="fm-ctx-item"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  setMoveDoc(target);
+                  setMoveDestId(target.folder_id || "");
+                }}
+              >
+                <FolderInput size={15} />
+                <span>Move to Folder</span>
+              </button>
+              <button
+                type="button"
+                className="fm-ctx-item"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  setAuditDoc(target);
+                }}
+              >
+                <ShieldCheck size={15} />
+                <span>Audit Trail</span>
+              </button>
+              <div className="fm-ctx-divider" />
+              <button
+                type="button"
+                className="fm-ctx-item fm-ctx-item--danger"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  handleDeleteDoc(target);
+                }}
+              >
+                <Trash2 size={15} />
+                <span>Delete File</span>
+              </button>
+            </>
+          )}
+        </div>
       )}
     </AppShell>
   );

@@ -181,6 +181,11 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we planned & built**: Added a full server-enforced hierarchical `Folder` model and `documents.folder_id` relationship (with idempotent PostgreSQL & SQLite schema upgrades for existing databases), owner-checked folder browse/create/rename/delete/move APIs, pytest coverage for cross-user folder isolation, and redesigned `/vault` into a Google Drive / Dropbox-style File Manager with sidebar tree, breadcrumbs, `+ New Folder`, `+ Upload File`, List/Grid views, and folder navigation.
 
+### Prompt 27
+> `"remove those open remove and edit buttons just make them active when i click right click on the folder or file"`
+
+- **What we did**: Removed all inline `Open`/`Rename`/`Delete`/`Preview`/`Download`/`Share`/`Move`/`Audit` buttons from both List View rows and Grid View cards in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), and implemented a viewport-clamped floating right-click context menu (`onContextMenu`) for folders (`Open`, `Rename`, `Delete`) and files (`Preview`, `Download`, `Share & Revoke`, `Move to Folder`, `Audit Trail`, `Delete`).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
