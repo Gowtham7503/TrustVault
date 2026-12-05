@@ -118,21 +118,32 @@ export default function SharedPage() {
     }
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    if (!silent) setError("");
     try {
       const data = await api.listDocuments();
       setSharedDocs(data.shared_with_me);
     } catch (err) {
-      setError(err.message);
+      if (!silent) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    load();
+    load(false);
+    const sync = () => {
+      if (!document.hidden) load(true);
+    };
+    const timer = setInterval(sync, 3000);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [load]);
 
   const visibleShared = sharedDocs.filter((doc) => {
@@ -159,7 +170,7 @@ export default function SharedPage() {
             immediately if revoked.
           </p>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={load}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => load(false)}>
           Refresh Access
         </button>
       </div>
@@ -330,7 +341,7 @@ export default function SharedPage() {
           linkSecret={docKeys[viewerItem.share_id] || ""}
           onClose={() => {
             setViewerItem(null);
-            load();
+            load(true);
           }}
         />
       )}

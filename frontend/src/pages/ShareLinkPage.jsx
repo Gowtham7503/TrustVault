@@ -56,6 +56,41 @@ export default function ShareLinkPage() {
     resolve();
   }, [token, linkSecret, privateKey]);
 
+  // Live access sync on ShareLinkPage (permission upgrades/downgrades or revocation without reload)
+  useEffect(() => {
+    if (!doc) return undefined;
+    let active = true;
+    async function checkStatus() {
+      if (document.hidden) return;
+      try {
+        const status = await api.getShareTokenAccessStatus(token);
+        if (!active) return;
+        if (!status.active) {
+          if (status.revoked || status.expired || !viewerOpen) {
+            setViewerOpen(false);
+            setDoc(null);
+            setError("Share link is revoked, expired, or has reached its view limit.");
+          }
+          return;
+        }
+        if (status.permission && status.permission !== doc.permission) {
+          setDoc((prev) => (prev ? { ...prev, permission: status.permission } : prev));
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    }
+    const timer = setInterval(checkStatus, 3000);
+    window.addEventListener("focus", checkStatus);
+    document.addEventListener("visibilitychange", checkStatus);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", checkStatus);
+      document.removeEventListener("visibilitychange", checkStatus);
+    };
+  }, [token, doc, viewerOpen]);
+
   const effectiveSecret = linkSecret || verifiedAccessKey;
   const needsAccessKey = Boolean(
     doc?.is_e2ee &&

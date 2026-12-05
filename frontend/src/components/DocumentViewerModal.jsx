@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { Download, Lock, ShieldCheck, X } from "lucide-react";
-import { apiUrl, authHeaders } from "../api/client";
+import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import {
   decryptFileBytes,
@@ -344,6 +344,8 @@ export default function DocumentViewerModal({
   onClose,
 }) {
   const { user, privateKey } = useAuth();
+  const [livePermission, setLivePermission] = useState(permission);
+  const [rawMedia, setRawMedia] = useState(null);
   const [blobUrl, setBlobUrl] = useState("");
   const [pdfBytes, setPdfBytes] = useState(null);
   const [imageData, setImageData] = useState(null);
@@ -353,6 +355,10 @@ export default function DocumentViewerModal({
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    setLivePermission(permission);
+  }, [permission]);
+
   const viewEndpoint = shareToken
     ? apiUrl(`/api/shares/${shareToken}/view`)
     : apiUrl(`/api/documents/${doc.id}/view`);
@@ -361,16 +367,16 @@ export default function DocumentViewerModal({
     ? apiUrl(`/api/shares/${shareToken}/download`)
     : apiUrl(`/api/documents/${doc.id}/download`);
 
-  const canDownload = permission === "owner" || permission === "download";
+  const canDownload = livePermission === "owner" || livePermission === "download";
 
   useEffect(() => {
     let active = true;
-    let createdUrl = "";
 
     async function loadDocument() {
       setLoading(true);
       setError("");
       setTextContent("");
+      setRawMedia(null);
       setBlobUrl("");
       setPdfBytes(null);
       setImageData(null);
@@ -409,14 +415,8 @@ export default function DocumentViewerModal({
 
           if (safeMime.startsWith("text/") || safeMime.includes("json")) {
             setTextContent(new TextDecoder().decode(plainBuffer));
-          } else if (safeMime.includes("pdf") && !canDownload) {
-            if (active) setPdfBytes(new Uint8Array(plainBuffer));
-          } else if (safeMime.startsWith("image/") && !canDownload) {
-            if (active) setImageData({ bytes: new Uint8Array(plainBuffer), mime: safeMime });
           } else {
-            const plainBlob = new Blob([plainBuffer], { type: safeMime });
-            createdUrl = URL.createObjectURL(plainBlob);
-            if (active) setBlobUrl(createdUrl);
+            setRawMedia({ bytes: new Uint8Array(plainBuffer), mime: safeMime });
           }
           return;
         }
@@ -428,16 +428,9 @@ export default function DocumentViewerModal({
         if (mime.startsWith("text/") || mime.includes("json")) {
           const text = await res.text();
           if (active) setTextContent(text);
-        } else if (mime.includes("pdf") && !canDownload) {
-          const buf = await res.arrayBuffer();
-          if (active) setPdfBytes(new Uint8Array(buf));
-        } else if (mime.startsWith("image/") && !canDownload) {
-          const buf = await res.arrayBuffer();
-          if (active) setImageData({ bytes: new Uint8Array(buf), mime });
         } else {
-          const blob = await res.blob();
-          createdUrl = URL.createObjectURL(blob);
-          if (active) setBlobUrl(createdUrl);
+          const buf = await res.arrayBuffer();
+          if (active) setRawMedia({ bytes: new Uint8Array(buf), mime });
         }
       } catch (err) {
         if (active) setError(err.message);
@@ -450,9 +443,88 @@ export default function DocumentViewerModal({
 
     return () => {
       active = false;
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [viewEndpoint, doc, privateKey, user?.public_key, linkSecret, canDownload]);
+  }, [viewEndpoint, doc, privateKey, user?.public_key, linkSecret]);
+
+  // Synchronize presentation mode immediately if live permission toggles between view <-> download
+  useEffect(() => {
+    if (!rawMedia) {
+      setBlobUrl("");
+      setPdfBytes(null);
+      setImageData(null);
+      return undefined;
+    }
+
+    const mime = rawMedia.mime || "";
+    if (!canDownload && mime.includes("pdf")) {
+      setBlobUrl("");
+      setImageData(null);
+      setPdfBytes(rawMedia.bytes);
+      return undefined;
+    }
+    if (!canDownload && mime.startsWith("image/")) {
+      setBlobUrl("");
+      setPdfBytes(null);
+      setImageData(rawMedia);
+      return undefined;
+    }
+
+    setPdfBytes(null);
+    setImageData(null);
+    const url = URL.createObjectURL(new Blob([rawMedia.bytes], { type: mime }));
+    setBlobUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [rawMedia, canDownload]);
+
+  // Live background guard: apply permission changes, revocations, or expirations without reload
+  useEffect(() => {
+    if (permission === "owner") return undefined;
+    let active = true;
+
+    async function checkLiveAccess() {
+      if (document.hidden) return;
+      try {
+        const status = shareToken
+          ? await api.getShareTokenAccessStatus(shareToken)
+          : await api.getDocumentAccessStatus(doc.id);
+        if (!active) return;
+
+        if (!status.active) {
+          if (status.revoked || status.expired) {
+            setRawMedia(null);
+            setBlobUrl("");
+            setPdfBytes(null);
+            setImageData(null);
+            setTextContent("");
+            setError(
+              status.expired
+                ? "Share access has expired."
+                : "Access has been revoked by the owner."
+            );
+          }
+          return;
+        }
+
+        if (status.permission && status.permission !== livePermission) {
+          setLivePermission(status.permission);
+        }
+      } catch {
+        // Ignore transient network failures during live polling
+      }
+    }
+
+    const timer = setInterval(checkLiveAccess, 2500);
+    window.addEventListener("focus", checkLiveAccess);
+    document.addEventListener("visibilitychange", checkLiveAccess);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", checkLiveAccess);
+      document.removeEventListener("visibilitychange", checkLiveAccess);
+    };
+  }, [permission, shareToken, doc.id, livePermission]);
 
   const handleDownload = async () => {
     setError("");

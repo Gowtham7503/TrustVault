@@ -36,25 +36,39 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
   const [notice, setNotice] = useState("");
   const [copiedId, setCopiedId] = useState("");
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const [linksRes, sharesRes] = await Promise.all([
-        api.listShareLinks(doc.id),
-        api.listShares(doc.id),
-      ]);
-      setLinks(linksRes.links || []);
-      setShares(sharesRes.shares || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [doc.id]);
+  const loadAll = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      if (!silent) setError("");
+      try {
+        const [linksRes, sharesRes] = await Promise.all([
+          api.listShareLinks(doc.id),
+          api.listShares(doc.id),
+        ]);
+        setLinks(linksRes.links || []);
+        setShares(sharesRes.shares || []);
+      } catch (err) {
+        if (!silent) setError(err.message);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [doc.id]
+  );
 
   useEffect(() => {
-    loadAll();
+    loadAll(false);
+    const sync = () => {
+      if (!document.hidden) loadAll(true);
+    };
+    const timer = setInterval(sync, 3000);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [loadAll]);
 
   const copyText = async (id, url) => {
@@ -227,8 +241,9 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     setError("");
     try {
       await api.shareDocument(doc.id, { email: targetEmail, permission: nextPerm });
-      await loadAll();
+      await loadAll(true);
       onUpdated?.();
+      setNotice(`Live access permission updated to ${nextPerm === "download" ? "Download" : "View Only"}.`);
     } catch (err) {
       setError(err.message);
     }

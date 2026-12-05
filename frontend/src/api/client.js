@@ -137,8 +137,15 @@ export const api = {
   listShares: (docId) => apiRequest(`/api/documents/${docId}/shares`),
   shareDocument: (docId, payload) =>
     apiRequest(`/api/documents/${docId}/shares`, { method: "POST", body: payload }),
+  updateShare: (docId, shareId, payload) =>
+    apiRequest(`/api/documents/${docId}/shares/${shareId}`, { method: "PATCH", body: payload }),
   revokeShare: (docId, shareId) =>
     apiRequest(`/api/documents/${docId}/shares/${shareId}`, { method: "DELETE" }),
+
+  getDocumentAccessStatus: (docId) =>
+    apiRequest(`/api/documents/${docId}/access-status`),
+  getShareTokenAccessStatus: (token) =>
+    apiRequest(`/api/shares/${token}/access-status`),
 
   listShareLinks: (docId) => apiRequest(`/api/documents/${docId}/links`),
   createShareLink: (docId, payload) =>

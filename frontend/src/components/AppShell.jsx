@@ -85,8 +85,19 @@ export default function AppShell({
   useEffect(() => {
     if (!user) return undefined;
     loadNotifications();
-    const timer = setInterval(loadNotifications, 30000);
-    return () => clearInterval(timer);
+    const onFocusOrVisible = () => {
+      if (!document.hidden) loadNotifications();
+    };
+    const timer = setInterval(() => {
+      if (!document.hidden) loadNotifications();
+    }, 4000);
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
   }, [user, loadNotifications]);
 
   const handleOpenNotification = async (notif) => {

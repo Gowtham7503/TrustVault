@@ -283,4 +283,53 @@ def test_email_share_expiration_and_view_once_limit(app):
     assert shares_list[0]["is_active"] is False
 
 
+def test_live_access_status_endpoints_and_patch_share_sync(app):
+    alice, _ = register_user(app, "alice-live@example.com", full_name="Alice Live")
+    bob, _ = register_user(app, "bob-live@example.com", full_name="Bob Live")
+
+    up = _upload(alice, filename="live.txt", content=b"Live sync file", title="Live Doc")
+    doc_id = up.get_json()["document"]["id"]
+
+    s_res = alice.post(
+        f"/api/documents/{doc_id}/shares",
+        json={"email": "bob-live@example.com", "permission": "view"},
+    )
+    assert s_res.status_code == 201
+    share_id = s_res.get_json()["share"]["id"]
+    share_token = s_res.get_json()["share"]["share_token"]
+
+    # Initial live access status reports view
+    st1 = bob.get(f"/api/documents/{doc_id}/access-status").get_json()
+    assert st1["active"] is True
+    assert st1["permission"] == "view"
+
+    st1_tok = bob.get(f"/api/shares/{share_token}/access-status").get_json()
+    assert st1_tok["active"] is True
+    assert st1_tok["permission"] == "view"
+
+    # Owner switches permission live via PATCH -> status immediately reflects download
+    upd = alice.patch(
+        f"/api/documents/{doc_id}/shares/{share_id}",
+        json={"permission": "download"},
+    )
+    assert upd.status_code == 200
+    st2 = bob.get(f"/api/documents/{doc_id}/access-status").get_json()
+    assert st2["active"] is True
+    assert st2["permission"] == "download"
+
+    # Revoke -> access-status immediately reports revoked=True without spamming ACCESS_DENIED audit logs
+    assert alice.delete(f"/api/documents/{doc_id}/shares/{share_id}").status_code == 200
+    st3 = bob.get(f"/api/documents/{doc_id}/access-status").get_json()
+    assert st3["active"] is False
+    assert st3["revoked"] is True
+
+    st3_tok = bob.get(f"/api/shares/{share_token}/access-status").get_json()
+    assert st3_tok["active"] is False
+    assert st3_tok["revoked"] is True
+
+    audit_actions = [e["action"] for e in alice.get(f"/api/documents/{doc_id}/audit").get_json()["logs"]]
+    assert "ACCESS_DENIED" not in audit_actions
+
+
+
 

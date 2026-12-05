@@ -412,6 +412,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   2. **Server-Side Enforcement**: Validated `expires_in_hours` and `max_views` via `_parse_expiry_and_max_views` in [shares.py](backend/app/routes/shares.py), enforced expiry/view-limit checks in [authz_service.py](backend/app/services/authz_service.py), [shares.py](backend/app/routes/shares.py), [documents.py](backend/app/routes/documents.py), and [folders.py](backend/app/routes/folders.py), and incremented `view_count` on direct `/api/documents/<id>/view` and `/api/shares/<token>/view` reads.
   3. **UI Controls & Badges**: Added expiration & max-views selectors plus expiry/view-counter badges to **Share Directly by Email** in [ShareModal.jsx](frontend/src/components/ShareModal.jsx) and limit indicators on [SharedPage.jsx](frontend/src/pages/SharedPage.jsx).
 
+### Prompt 61
+> *"can we control setting like live. If i change any setting of access the setting should change automatically without any reload need. can we do it.."*
+
+- **What we built**:
+  1. **Live Access-Status & Update Endpoints**: Added non-auditing read endpoints `GET /api/documents/<id>/access-status` and `GET /api/shares/<token>/access-status` plus `PATCH /api/documents/<id>/shares/<share_id>` and limit updates on `PATCH /api/documents/<id>/links/<link_id>` in [shares.py](backend/app/routes/shares.py) and [client.js](frontend/src/api/client.js).
+  2. **Live Viewer & Workspace Sync**: Updated [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) to hold decrypted media cleanly in memory and switch live between downloadable and View-Only watermarked/anti-screenshot modes (or immediately wipe decrypted buffers on revocation/expiration) without reloading; added silent foreground/visibility-aware polling across [SharedPage.jsx](frontend/src/pages/SharedPage.jsx), [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx), [ShareModal.jsx](frontend/src/components/ShareModal.jsx), [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), and [AppShell.jsx](frontend/src/components/AppShell.jsx).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

@@ -234,6 +234,58 @@ def share_document(doc_id: str):
     return jsonify({"share": share_obj.to_dict()}), status_code
 
 
+@shares_bp.route("/api/documents/<doc_id>/shares/<share_id>", methods=["PATCH"])
+@require_auth
+def update_share_by_id(doc_id: str, share_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    if not authorize_document_manage(user, doc):
+        return jsonify({"error": "Only the document owner can modify share access"}), 403
+
+    share = DocumentShare.query.filter_by(id=share_id, document_id=doc.id).first()
+    if not share:
+        return jsonify({"error": "Share record not found"}), 404
+    if share.revoked_at is not None:
+        return jsonify({"error": "Cannot modify a revoked share"}), 400
+
+    data = request.get_json(silent=True) or {}
+    prev_perm = share.permission
+    if "permission" in data:
+        permission = (data.get("permission") or "").strip().lower()
+        if permission not in VALID_SHARE_PERMISSIONS:
+            return jsonify({"error": "Permission must be 'view' or 'download'"}), 400
+        share.permission = permission
+
+    if "expires_in_hours" in data or "max_views" in data:
+        expires_at, max_views, limit_err = _parse_expiry_and_max_views(data)
+        if limit_err:
+            return jsonify({"error": limit_err}), 400
+        if "expires_in_hours" in data:
+            share.expires_at = expires_at
+        if "max_views" in data:
+            share.max_views = max_views
+            share.view_count = 0
+
+    share.updated_at = datetime.now(timezone.utc)
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="SHARE",
+        document_id=doc.id,
+        document_title=doc.title,
+        document_owner_id=doc.owner_id,
+        target_user_id=share.shared_with_user_id,
+        target_email=share.shared_with_user.email if share.shared_with_user else None,
+        permission=share.permission,
+        details={"updated": True, "previous_permission": prev_perm, "ip": _client_ip()},
+    )
+    db.session.commit()
+    return jsonify({"share": share.to_dict()}), 200
+
+
 @shares_bp.route("/api/documents/<doc_id>/shares/<share_id>", methods=["DELETE"])
 @require_auth
 def revoke_share_by_id(doc_id: str, share_id: str):
@@ -461,6 +513,15 @@ def update_share_link(doc_id: str, link_id: str):
         link.permission = permission
     if "label" in data:
         link.label = (data.get("label") or "").strip()[:120] or None
+    if "expires_in_hours" in data or "max_views" in data:
+        expires_at, max_views, limit_err = _parse_expiry_and_max_views(data)
+        if limit_err:
+            return jsonify({"error": limit_err}), 400
+        if "expires_in_hours" in data:
+            link.expires_at = expires_at
+        if "max_views" in data:
+            link.max_views = max_views
+            link.view_count = 0
     link.updated_at = datetime.now(timezone.utc)
 
     record_audit_event(
@@ -578,6 +639,73 @@ def resolve_share_token(share_token: str):
         if hasattr(token_obj, "key_sender_public_key"):
             payload["key_sender_public_key"] = token_obj.key_sender_public_key
     return jsonify({"document": payload}), 200
+
+
+@shares_bp.route("/api/documents/<doc_id>/access-status", methods=["GET"])
+@require_auth
+def document_access_status(doc_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify(
+            {
+                "active": False,
+                "permission": None,
+                "reason": "document_not_found",
+                "revoked": True,
+                "expired": False,
+                "view_limit_reached": False,
+            }
+        ), 200
+
+    decision = authorize_document_access(g.current_user, doc, required_level="view")
+    reason = decision.deny_reason
+    return jsonify(
+        {
+            "active": decision.allowed,
+            "permission": decision.effective_permission,
+            "reason": reason,
+            "revoked": reason in ("not_shared_or_revoked", "document_in_trash"),
+            "expired": reason == "share_expired",
+            "view_limit_reached": reason == "share_view_limit_reached",
+        }
+    ), 200
+
+
+@shares_bp.route("/api/shares/<share_token>/access-status", methods=["GET"])
+@require_auth
+def share_token_access_status(share_token: str):
+    doc, effective_perm, _token_kind, _token_obj, err = _resolve_active_token(
+        share_token, g.current_user
+    )
+    if err or not doc:
+        return jsonify(
+            {
+                "active": False,
+                "permission": None,
+                "reason": err,
+                "revoked": err in (
+                    "share_token_revoked",
+                    "share_link_revoked",
+                    "token_belongs_to_another_user",
+                    "document_not_found",
+                    "invalid_share_token",
+                ),
+                "expired": err in ("share_expired", "share_link_expired"),
+                "view_limit_reached": err
+                in ("share_view_limit_reached", "share_link_view_limit_reached"),
+            }
+        ), 200
+
+    return jsonify(
+        {
+            "active": True,
+            "permission": effective_perm,
+            "reason": None,
+            "revoked": False,
+            "expired": False,
+            "view_limit_reached": False,
+        }
+    ), 200
 
 
 @shares_bp.route("/api/shares/<share_token>/view", methods=["GET"])

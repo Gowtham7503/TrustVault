@@ -234,9 +234,9 @@ export default function VaultPage({ trashMode = false }) {
   };
 
   const fetchHierarchy = useCallback(
-    async (pathToLoad = routePath) => {
-      setLoading(true);
-      setError("");
+    async (pathToLoad = routePath, silent = false) => {
+      if (!silent) setLoading(true);
+      if (!silent) setError("");
       try {
         const data = await api.browseVaultPath(pathToLoad);
         setCurrentFolderId(data.current_folder?.id || null);
@@ -249,23 +249,36 @@ export default function VaultPage({ trashMode = false }) {
         setSharedShortcuts(data.shared_vault_items || []);
         setAllSharedShortcuts(data.all_shared_vault_items || []);
         setStats(data.stats);
-        setSelectedItem(null);
+        if (!silent) setSelectedItem(null);
       } catch (err) {
         if (err?.status === 401) {
           await refreshMe();
           return;
         }
-        setError(err.message);
+        if (!silent) setError(err.message);
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
     },
     [routePath, refreshMe]
   );
 
   useEffect(() => {
-    fetchHierarchy(routePath);
-  }, [routePath, fetchHierarchy]);
+    fetchHierarchy(routePath, false);
+    const sync = () => {
+      if (!document.hidden && !uploading && !dragging) {
+        fetchHierarchy(routePath, true);
+      }
+    };
+    const timer = setInterval(sync, 5000);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [routePath, fetchHierarchy, uploading, dragging]);
 
   const navigateToFolder = useCallback(
     (folderId) => {
