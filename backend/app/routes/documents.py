@@ -98,9 +98,9 @@ def upload_document():
             content_type=file_storage.mimetype or "application/octet-stream",
         )
     except (FileTooLargeError, StorageQuotaExceededError) as exc:
-        return jsonify({"error": str(exc)}), 413
+        return jsonify({"error": "Storage limit exceeded"}), 413
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": "invalid upload data"}), 400
 
     if size_bytes == 0:
         if storage_filename:

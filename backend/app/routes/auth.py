@@ -211,7 +211,7 @@ def upload_avatar():
     try:
         new_filename = save_avatar_image(file_storage)
     except ValueError as err:
-        return jsonify({"error": str(err)}), 400
+        return jsonify({"error": "Image is not uploaded well reupload again"}), 400
 
     user = g.current_user
     old_filename = user.avatar_filename
