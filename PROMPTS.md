@@ -341,6 +341,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   3. **Watermarked View-Only PDF Canvas Viewer**: Added `pdfjs-dist` canvas rendering with viewer-email/timestamp watermarks for view-only PDFs in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) and updated `worker-src 'self'` CSP in [vercel.json](vercel.json), [frontend/vercel.json](frontend/vercel.json), and [__init__.py](backend/app/__init__.py).
   4. **Performance & UX**: Replaced N+1 share count queries in [folders.py](backend/app/routes/folders.py) & [models.py](backend/app/models.py) with grouped SQL aggregates; switched `verify_audit_chain()` in [audit_service.py](backend/app/services/audit_service.py) to `yield_per(500)` streaming and added cursor pagination on `/api/audit-logs` ([audit.py](backend/app/routes/audit.py)); and added global search across subfolders + multi-file E2EE upload queue in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx).
 
+### Prompt 49
+> *"the buttons in the change password and active sessions overlay are sticked to the edges take care of them"*
+
+- **What we fixed**:
+  1. Added `.modal-footer` styles (`padding: 16px 24px`, top border, spacing, and alignment) to [app.css](frontend/src/styles/app.css) so footer buttons in the Active Sessions and Change Password modals align cleanly inside the modal panel edges.
+  2. Switched the Change Password form inputs from undefined `.form-group` to `.form-field` in [AppShell.jsx](frontend/src/components/AppShell.jsx).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

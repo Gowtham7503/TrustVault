@@ -594,7 +594,7 @@ export default function AppShell({
                 </div>
               )}
             </div>
-            <div className="modal-footer" style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+            <div className="modal-footer" style={{ justifyContent: "space-between" }}>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -626,10 +626,10 @@ export default function AppShell({
               </button>
             </div>
             <form onSubmit={handlePasswordSubmit}>
-              <div className="modal-body" style={{ display: "grid", gap: 12 }}>
+              <div className="modal-body">
                 {passwordError && <div className="alert alert-error">{passwordError}</div>}
                 {passwordSuccess && <div className="alert alert-success">{passwordSuccess}</div>}
-                <div className="form-group">
+                <div className="form-field">
                   <label className="form-label" htmlFor="cur-pw-input">Current Password</label>
                   <input
                     id="cur-pw-input"
@@ -640,7 +640,7 @@ export default function AppShell({
                     required
                   />
                 </div>
-                <div className="form-group">
+                <div className="form-field">
                   <label className="form-label" htmlFor="new-pw-input">New Password (min 8 characters)</label>
                   <input
                     id="new-pw-input"
@@ -652,7 +652,7 @@ export default function AppShell({
                     required
                   />
                 </div>
-                <div className="form-group">
+                <div className="form-field" style={{ marginBottom: 0 }}>
                   <label className="form-label" htmlFor="cfm-pw-input">Confirm New Password</label>
                   <input
                     id="cfm-pw-input"
@@ -665,7 +665,7 @@ export default function AppShell({
                   />
                 </div>
               </div>
-              <div className="modal-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <div className="modal-footer">
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(false)}>
                   Cancel
                 </button>
