@@ -307,6 +307,11 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   3. **CORS, Sign-In Rate Limiting & Info-Leak Hardening**: Tightened CORS wildcards from open `https://*.vercel.app` to `https://frontend-*-gowtham7503s-projects.vercel.app` + exact project domains (`https://frontend-7oalv8tam-gowtham7503s-projects.vercel.app`, `https://frontend-smoky-rho-mcc1tj999h.vercel.app`, `https://frontend-smoky-rho.vercel.app`) in [__init__.py](backend/app/__init__.py), [config.py](backend/app/config.py), and [render.yaml](render.yaml); removed raw DB exception details from `/test-db`; added login brute-force rate limiting (`429`) in [auth.py](backend/app/routes/auth.py); clamped integer parsing in [audit.py](backend/app/routes/audit.py); and sanitized `next` redirects against open redirects in [AuthPage.jsx](frontend/src/pages/AuthPage.jsx).
   4. **Repo Secrets & Dependencies**: Replaced static fallback `SECRET_KEY` in [config.py](backend/app/config.py) with `secrets.token_hex(32)` and sanitized example credentials in [backend/.env.example](backend/.env.example), [docker-compose.yml](docker-compose.yml), and [alembic.ini](backend/alembic.ini); upgraded `react-router-dom` in [frontend/package.json](frontend/package.json) to resolve high/moderate `npm audit` advisories.
 
+### Prompt 44
+> `"Issue: No browser rule limits which scripts can run (no CSP). Location: frontend-smoky-rho-mcc1tj999h.vercel.app. Add a Content-Security-Policy header..."`
+
+- **What we fixed**: Added a strict `Content-Security-Policy` header (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; frame-src 'self' blob:; connect-src 'self' https://*.onrender.com http://127.0.0.1:5000 http://localhost:5000; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`) to [vercel.json](vercel.json) and [frontend/vercel.json](frontend/vercel.json).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
