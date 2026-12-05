@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Download, Lock, ShieldCheck, X } from "lucide-react";
-import { apiUrl } from "../api/client";
+import { apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import {
   decryptFileBytes,
@@ -44,7 +44,10 @@ export default function DocumentViewerModal({
       setTextContent("");
       setBlobUrl("");
       try {
-        const res = await fetch(viewEndpoint, { credentials: "include" });
+        const res = await fetch(viewEndpoint, {
+          credentials: "include",
+          headers: authHeaders(),
+        });
         if (!res.ok) {
           const payload = await res.json().catch(() => ({}));
           throw new Error(payload.error || `Access refused (${res.status})`);

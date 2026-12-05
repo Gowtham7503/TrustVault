@@ -8,6 +8,36 @@ const RAW_API_BASE = (
 // are never blocked between localhost:5173 and 127.0.0.1:5000.
 const isLocalBackend = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(RAW_API_BASE);
 const API_BASE = import.meta.env.DEV && isLocalBackend ? "" : RAW_API_BASE;
+const SESSION_TOKEN_KEY = "tv_session_token";
+
+export function getSessionToken() {
+  try {
+    return sessionStorage.getItem(SESSION_TOKEN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setSessionToken(token) {
+  try {
+    if (token) {
+      sessionStorage.setItem(SESSION_TOKEN_KEY, token);
+    } else {
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore restricted sessionStorage contexts
+  }
+}
+
+export function clearSessionToken() {
+  setSessionToken("");
+}
+
+export function authHeaders(extra = {}) {
+  const token = getSessionToken();
+  return token ? { Authorization: `Bearer ${token}`, ...extra } : { ...extra };
+}
 
 export function apiUrl(path) {
   return `${API_BASE}${path}`;
@@ -17,9 +47,10 @@ export async function apiRequest(path, options = {}) {
   const { body, headers = {}, ...rest } = options;
   const isFormData = body instanceof FormData;
 
-  const finalHeaders = isFormData
-    ? headers
+  const baseHeaders = isFormData
+    ? { ...headers }
     : { "Content-Type": "application/json", ...headers };
+  const finalHeaders = authHeaders(baseHeaders);
 
   const response = await fetch(apiUrl(path), {
     credentials: "include",
@@ -44,6 +75,7 @@ export async function apiRequest(path, options = {}) {
 }
 
 export const api = {
+  session: () => apiRequest("/api/auth/session"),
   me: () => apiRequest("/api/auth/me"),
   login: (payload) => apiRequest("/api/auth/login", { method: "POST", body: payload }),
   register: (payload) => apiRequest("/api/auth/register", { method: "POST", body: payload }),

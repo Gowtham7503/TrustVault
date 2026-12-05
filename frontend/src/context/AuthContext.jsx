@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api } from "../api/client";
+import { api, clearSessionToken, setSessionToken } from "../api/client";
 import {
   createUserKeyBundle,
   exportPrivateKeyJwkString,
@@ -64,9 +64,15 @@ export function AuthProvider({ children }) {
 
   const refreshMe = useCallback(async () => {
     try {
-      const data = await api.me();
-      setUser(data.user);
-      await restoreSessionKey(data.user);
+      const data = await api.session();
+      if (data?.authenticated && data.user) {
+        setUser(data.user);
+        await restoreSessionKey(data.user);
+      } else {
+        clearSessionToken();
+        setUser(null);
+        setPrivateKey(null);
+      }
     } catch {
       setUser(null);
       setPrivateKey(null);
@@ -113,6 +119,7 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const data = await api.login({ email, password });
+    if (data.session_token) setSessionToken(data.session_token);
     setUser(data.user);
     return ensureAndUnlockKeys(data.user, password);
   };
@@ -131,6 +138,7 @@ export function AuthProvider({ children }) {
     }
 
     const data = await api.register({ full_name, email, password, ...keyPayload });
+    if (data.session_token) setSessionToken(data.session_token);
     setUser(data.user);
     if (generatedPrivateKey) {
       setPrivateKey(generatedPrivateKey);
@@ -177,6 +185,7 @@ export function AuthProvider({ children }) {
     try {
       await api.logout();
     } finally {
+      clearSessionToken();
       clearCachedPrivateKey(currentId);
       setPrivateKey(null);
       setUser(null);

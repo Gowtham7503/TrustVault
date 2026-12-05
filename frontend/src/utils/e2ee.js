@@ -1,3 +1,4 @@
+import { authHeaders } from "../api/client";
 /**
  * TrustVault client-side End-to-End Encryption (WebCrypto API).
  * Workflow: Original file -> AES-256-GCM using unique 256-bit DEK -> Encrypted file.
@@ -351,7 +352,10 @@ export async function downloadSecureDocument({
   userPublicKey,
   linkSecret = "",
 }) {
-  const res = await fetch(downloadUrl, { credentials: "include" });
+  const res = await fetch(downloadUrl, {
+    credentials: "include",
+    headers: authHeaders(),
+  });
   if (!res.ok) {
     const payload = await res.json().catch(() => ({}));
     throw new Error(payload.error || `Download refused (${res.status})`);

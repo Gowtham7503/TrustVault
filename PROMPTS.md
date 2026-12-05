@@ -282,6 +282,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. Updated `_parse_cors_origins` and `CORS(...)` in [__init__.py](backend/app/__init__.py) so `https://frontend-smoky-rho-mcc1tj999h.vercel.app`, `https://*.vercel.app`, `http://localhost:5173`, and `http://127.0.0.1:5173` are always merged with any `FRONTEND_ORIGIN` override (preventing stale `FRONTEND_ORIGIN` dashboard variables on Render from dropping Vercel origins) and applied CORS across all routes (`/*`).
   2. Updated [config.py](backend/app/config.py) to automatically default `COOKIE_SECURE=true` and `COOKIE_SAMESITE=None` whenever `RENDER=true` is detected in the environment.
 
+### Prompt 41
+> `"\"Failed to load resource: the server responded with a status of 401 ()\" check this status"`
+
+- **What went wrong & what we fixed**:
+  1. **Unauthenticated startup `401` on `/api/auth/me`**: Added `GET /api/auth/session` in [auth.py](backend/app/routes/auth.py) returning `200 {"authenticated": false, "user": null}` when unauthenticated (while keeping `GET /api/auth/me` strictly returning `401`), and updated [AuthContext.jsx](frontend/src/context/AuthContext.jsx) + [client.js](frontend/src/api/client.js) to bootstrap from `/api/auth/session`.
+  2. **Cross-site third-party cookie blocking (`vercel.app` -> `onrender.com` / `127.0.0.1`)**: Updated `register`/`login` in [auth.py](backend/app/routes/auth.py) to return the server session token alongside setting the `HttpOnly` cookie, and updated [client.js](frontend/src/api/client.js), [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx), [e2ee.js](frontend/src/utils/e2ee.js), and [AppShell.jsx](frontend/src/components/AppShell.jsx) to cache that token in tab-scoped `sessionStorage` and attach `Authorization: Bearer <token>` on requests (clearing it on logout, while server revocation in `sessions.revoked_at` remains enforced identically).
+  3. Added tests in [test_edge_cases.py](backend/tests/test_edge_cases.py) verifying `/api/auth/session` and `Authorization: Bearer` revocation.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

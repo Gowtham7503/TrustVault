@@ -137,3 +137,33 @@ def test_vercel_origin_cors_preflight_allowed(app):
         assert res.headers.get("Access-Control-Allow-Origin") == origin
         assert res.headers.get("Access-Control-Allow-Credentials") == "true"
         assert res.headers.get("Access-Control-Allow-Private-Network") == "true"
+
+
+def test_auth_session_endpoint_and_bearer_fallback_revocation(app):
+    anon = app.test_client()
+    sess = anon.get("/api/auth/session")
+    assert sess.status_code == 200
+    assert sess.get_json() == {"authenticated": False, "user": None}
+
+    reg = anon.post(
+        "/api/auth/register",
+        json={
+            "email": "bearer@example.com",
+            "full_name": "Bearer User",
+            "password": "StrongPassword123!",
+        },
+    )
+    assert reg.status_code == 201
+    token = reg.get_json()["session_token"]
+    assert token
+
+    # Separate client using Bearer token (simulating blocked 3rd-party cookies across Vercel->Render)
+    bearer_client = app.test_client()
+    hdrs = {"Authorization": f"Bearer {token}"}
+    assert bearer_client.get("/api/auth/session", headers=hdrs).get_json()["authenticated"] is True
+    assert bearer_client.get("/api/folders/vault", headers=hdrs).status_code == 200
+
+    # Logout via Bearer immediately revokes server session
+    assert bearer_client.post("/api/auth/logout", headers=hdrs).status_code == 200
+    assert bearer_client.get("/api/folders/vault", headers=hdrs).status_code == 401
+    assert bearer_client.get("/api/auth/session", headers=hdrs).get_json()["authenticated"] is False

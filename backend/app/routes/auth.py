@@ -7,6 +7,7 @@ from ..services.audit_service import record_audit_event
 from ..services.auth_service import (
     clear_session_cookie,
     create_server_session,
+    get_active_session_from_request,
     require_auth,
     set_session_cookie,
 )
@@ -67,7 +68,10 @@ def register():
     )
     db.session.commit()
 
-    resp = make_response(jsonify({"user": user.to_dict(include_key_bundle=True)}), 201)
+    resp = make_response(
+        jsonify({"user": user.to_dict(include_key_bundle=True), "session_token": raw_token}),
+        201,
+    )
     set_session_cookie(resp, raw_token)
     return resp
 
@@ -101,7 +105,10 @@ def login():
     )
     db.session.commit()
 
-    resp = make_response(jsonify({"user": user.to_dict(include_key_bundle=True)}), 200)
+    resp = make_response(
+        jsonify({"user": user.to_dict(include_key_bundle=True), "session_token": raw_token}),
+        200,
+    )
     set_session_cookie(resp, raw_token)
     return resp
 
@@ -124,6 +131,14 @@ def logout():
     resp = make_response(jsonify({"message": "Logged out successfully"}), 200)
     clear_session_cookie(resp)
     return resp
+
+
+@auth_bp.route("/session", methods=["GET"])
+def session_status():
+    user, session_obj = get_active_session_from_request()
+    if not user or not session_obj:
+        return jsonify({"authenticated": False, "user": None}), 200
+    return jsonify({"authenticated": True, "user": user.to_dict(include_key_bundle=True)}), 200
 
 
 @auth_bp.route("/me", methods=["GET"])

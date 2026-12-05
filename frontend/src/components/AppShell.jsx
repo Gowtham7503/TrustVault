@@ -15,7 +15,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { api, apiUrl } from "../api/client";
+import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
 function DefaultPersonSvg({ size = 20 }) {
@@ -50,6 +50,33 @@ export default function AppShell({
   const [localSearch, setLocalSearch] = useState(searchValue);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState("");
+  const [avatarBlobUrl, setAvatarBlobUrl] = useState(null);
+
+  useEffect(() => {
+    if (!user?.avatar_url) {
+      setAvatarBlobUrl(null);
+      return undefined;
+    }
+    let active = true;
+    let objUrl = "";
+    fetch(apiUrl(user.avatar_url), {
+      credentials: "include",
+      headers: authHeaders(),
+    })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((blob) => {
+        if (!active || !blob) return;
+        objUrl = URL.createObjectURL(blob);
+        setAvatarBlobUrl(objUrl);
+      })
+      .catch(() => {
+        if (active) setAvatarBlobUrl(null);
+      });
+    return () => {
+      active = false;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [user?.avatar_url]);
 
   const profileRef = useRef(null);
   const newMenuRef = useRef(null);
@@ -133,7 +160,7 @@ export default function AppShell({
     }
   };
 
-  const avatarSrc = user?.avatar_url ? apiUrl(user.avatar_url) : null;
+  const avatarSrc = avatarBlobUrl;
 
   return (
     <div className="drive-shell">
