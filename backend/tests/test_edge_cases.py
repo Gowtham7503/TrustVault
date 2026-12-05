@@ -117,3 +117,20 @@ def test_profile_avatar_upload_and_removal(app):
     assert rem.status_code == 200
     assert rem.get_json()["user"]["avatar_url"] is None
     assert alice.get(avatar_url).status_code == 404
+
+
+def test_vercel_origin_cors_preflight_allowed(app):
+    c = app.test_client()
+    origin = "https://frontend-smoky-rho-mcc1tj999h.vercel.app"
+    res = c.options(
+        "/api/auth/me",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Private-Network": "true",
+        },
+    )
+    assert res.status_code == 200
+    assert res.headers.get("Access-Control-Allow-Origin") == origin
+    assert res.headers.get("Access-Control-Allow-Credentials") == "true"
+    assert res.headers.get("Access-Control-Allow-Private-Network") == "true"

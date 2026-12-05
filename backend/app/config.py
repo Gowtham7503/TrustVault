@@ -81,7 +81,10 @@ class Config:
     COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false").lower() == "true"
     COOKIE_SAMESITE = os.environ.get("COOKIE_SAMESITE", "Lax")
 
-    FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173")
+    FRONTEND_ORIGIN = os.environ.get(
+        "FRONTEND_ORIGIN",
+        "http://localhost:5173,http://127.0.0.1:5173,https://frontend-smoky-rho-mcc1tj999h.vercel.app,https://*.vercel.app",
+    )
     SERVE_FRONTEND = os.environ.get("SERVE_FRONTEND", "false").lower() == "true"
     FRONTEND_DIST_DIR = os.path.abspath(
         os.environ.get(

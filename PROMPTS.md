@@ -266,7 +266,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What went wrong & what we fixed**:
   - [AppShell.jsx](frontend/src/components/AppShell.jsx) rendered `{children}` (`VaultPage`, `SharedPage`, `ShareLinkPage`, `DocumentViewerModal`) behind the `"Unlock End-to-End Encrypted Vault"` modal backdrop while `e2eeNeedsUnlock` was true, allowing workspace routes and shared file viewers to mount and load in the background before the user entered their password.
-  - Updated [AppShell.jsx](frontend/src/components/AppShell.jsx) to gate `{children}` completely behind a dedicated locked screen whenever `e2eeNeedsUnlock && !skipUnlockModal` is true (with only `Unlock Vault` and `Sign Out`), so no files, folders, or viewers mount or fetch until the user unlocks their E2EE key with their password.
+  - Updated [AppShell.jsx](frontend/src/components/AppShell.jsx) and [App.jsx](frontend/src/App.jsx) (`VaultUnlockGate` inside `ProtectedRoute`) so no workspace pages or file viewers mount or fetch until the user unlocks their E2EE key with their password.
+
+### Prompt 39
+> *(pasted CORS preflight errors blocking `https://frontend-smoky-rho-mcc1tj999h.vercel.app` calling `http://127.0.0.1:5000/api/auth/me` and `/login`)* `"cors is blocking my frontend add this vercel link to cors \"https://frontend-smoky-rho-mcc1tj999h.vercel.app\""`
+
+- **What we fixed**:
+  1. Added `https://frontend-smoky-rho-mcc1tj999h.vercel.app` (along with `https://*.vercel.app`, `http://localhost:5173`, and `http://127.0.0.1:5173`) to `FRONTEND_ORIGIN` in [config.py](backend/app/config.py), [render.yaml](render.yaml), and local `backend/.env`.
+  2. Added `Access-Control-Allow-Private-Network: true` response handling inside [__init__.py](backend/app/__init__.py) when Chrome sends `Access-Control-Request-Private-Network: true` from HTTPS Vercel to `http://127.0.0.1:5000`, and wrote a CORS preflight test in `backend/tests/test_edge_cases.py`.
 
 ---
 
