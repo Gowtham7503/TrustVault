@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { Download, Eye, Lock, ShieldAlert } from "lucide-react";
+import { Download, Eye, KeyRound, Lock, ShieldAlert } from "lucide-react";
 import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
 import { useAuth } from "../context/AuthContext";
-import { downloadSecureDocument, extractShareSecretFromHash } from "../utils/e2ee";
+import {
+  downloadSecureDocument,
+  extractShareSecretFromHash,
+  isAccessKeyProtectedDoc,
+  verifyDocumentAccessKey,
+} from "../utils/e2ee";
 
 export default function ShareLinkPage() {
   const { token } = useParams();
@@ -18,15 +23,27 @@ export default function ShareLinkPage() {
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [typedAccessKey, setTypedAccessKey] = useState("");
+  const [verifiedAccessKey, setVerifiedAccessKey] = useState("");
+  const [verifyingKey, setVerifyingKey] = useState(false);
+  const [keyError, setKeyError] = useState("");
 
   useEffect(() => {
     async function resolve() {
       setLoading(true);
       setError("");
+      setKeyError("");
+      setVerifiedAccessKey("");
+      setTypedAccessKey("");
       try {
         const data = await api.resolveShareToken(token);
-        setDoc(data.document);
-        setViewerOpen(true);
+        const resolvedDoc = data.document;
+        setDoc(resolvedDoc);
+        const canAutoOpen =
+          !resolvedDoc?.is_e2ee ||
+          Boolean(linkSecret) ||
+          (Boolean(privateKey) && !isAccessKeyProtectedDoc(resolvedDoc));
+        setViewerOpen(canAutoOpen);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -34,9 +51,31 @@ export default function ShareLinkPage() {
       }
     }
     resolve();
-  }, [token]);
+  }, [token, linkSecret, privateKey]);
 
+  const effectiveSecret = linkSecret || verifiedAccessKey;
+  const needsAccessKey = Boolean(
+    doc?.is_e2ee &&
+      !effectiveSecret &&
+      (isAccessKeyProtectedDoc(doc) || !privateKey)
+  );
   const canDownload = doc?.permission === "owner" || doc?.permission === "download";
+
+  const handleUnlockWithAccessKey = async (e) => {
+    e.preventDefault();
+    if (!doc) return;
+    setKeyError("");
+    setVerifyingKey(true);
+    try {
+      await verifyDocumentAccessKey(doc, typedAccessKey);
+      setVerifiedAccessKey(typedAccessKey.trim());
+      setViewerOpen(true);
+    } catch (err) {
+      setKeyError(err.message || "Invalid share access key.");
+    } finally {
+      setVerifyingKey(false);
+    }
+  };
 
   const handleDownload = async () => {
     if (!doc) return;
@@ -48,7 +87,7 @@ export default function ShareLinkPage() {
         downloadUrl: apiUrl(`/api/shares/${token}/download`),
         privateKey,
         userPublicKey: user?.public_key,
-        linkSecret,
+        linkSecret: effectiveSecret,
       });
     } catch (err) {
       setError(err.message);
@@ -89,7 +128,56 @@ export default function ShareLinkPage() {
         </div>
       )}
 
-      {doc && (
+      {doc && needsAccessKey && (
+        <div className="doc-card" style={{ maxWidth: 560 }}>
+          <div className="doc-card-top">
+            <div>
+              <h2 className="doc-title">{doc.title}</h2>
+              <div className="doc-meta">
+                <span>Owner: {doc.owner_email}</span>
+                <span>&bull;</span>
+                <span>{doc.original_filename}</span>
+              </div>
+            </div>
+            <span className={`badge ${canDownload ? "badge-download" : "badge-view"}`}>
+              {canDownload ? "Can Download" : "View Only"}
+            </span>
+          </div>
+
+          <form onSubmit={handleUnlockWithAccessKey} style={{ marginTop: 14 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "0.88rem", color: "#0f172a", marginBottom: 6 }}>
+              <KeyRound size={15} />
+              <span>Enter Share Access Key</span>
+            </div>
+            <p style={{ margin: "0 0 12px", fontSize: "0.82rem", color: "#64748b" }}>
+              Enter the access key provided by the owner to open this encrypted file directly without using your password.
+            </p>
+            {keyError && (
+              <div className="alert alert-error" style={{ marginBottom: 10 }}>
+                <span>{keyError}</span>
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <input
+                type="text"
+                className="form-input"
+                style={{ flex: "1 1 260px", fontFamily: "var(--font-mono)" }}
+                placeholder="TVK-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                value={typedAccessKey}
+                onChange={(e) => setTypedAccessKey(e.target.value)}
+                required
+                autoFocus
+              />
+              <button type="submit" className="btn btn-primary" disabled={verifyingKey}>
+                <KeyRound size={15} />
+                {verifyingKey ? "Verifying..." : "Open File"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {doc && !needsAccessKey && (
         <div className="doc-card" style={{ maxWidth: 560 }}>
           <div className="doc-card-top">
             <div>
@@ -135,12 +223,12 @@ export default function ShareLinkPage() {
       )}
       </div>
 
-      {viewerOpen && doc && (
+      {viewerOpen && doc && !needsAccessKey && (
         <DocumentViewerModal
           doc={doc}
           permission={doc.permission}
           shareToken={token}
-          linkSecret={linkSecret}
+          linkSecret={effectiveSecret}
           onClose={() => setViewerOpen(false)}
         />
       )}

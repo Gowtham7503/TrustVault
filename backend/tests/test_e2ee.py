@@ -151,3 +151,20 @@ def test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing(app):
     bob_meta = bob.get(f"/api/documents/{doc['id']}").get_json()["document"]
     assert "owner_wrapped_dek" not in bob_meta
     assert bob_meta["encrypted_dek"] == '{"iv":"siv","ct":"wrapped_unique_dek_for_bob"}'
+
+    # Access-key protected share works even for a recipient without an initialized public key
+    carol, user_c = register_user(app, "carol-ak@example.com", full_name="Carol AK")
+    assert user_c["has_e2ee_keys"] is False
+    ak_share = alice.post(
+        f"/api/documents/{doc['id']}/shares",
+        json={
+            "email": "carol-ak@example.com",
+            "permission": "view",
+            "encrypted_dek": '{"v":2,"k":"ak","iv":"akiv","ct":"wrapped_with_access_key"}',
+        },
+    )
+    assert ak_share.status_code == 201
+    ak_token = ak_share.get_json()["share"]["share_token"]
+    carol_resolved = carol.get(f"/api/shares/{ak_token}").get_json()["document"]
+    assert carol_resolved["encrypted_dek"] == '{"v":2,"k":"ak","iv":"akiv","ct":"wrapped_with_access_key"}'
+    assert carol_resolved.get("key_sender_public_key") is None

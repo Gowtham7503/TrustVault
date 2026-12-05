@@ -367,6 +367,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. Removed exposed algorithm labels from visible UI copy, badges, notices, table headers, and client error messages across [AppShell.jsx](frontend/src/components/AppShell.jsx), [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx), [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), [LandingPage.jsx](frontend/src/pages/LandingPage.jsx), [AuditPage.jsx](frontend/src/pages/AuditPage.jsx), and [e2ee.js](frontend/src/utils/e2ee.js).
   2. Stopped serializing `encryption_alg` in `Document.to_dict()` ([models.py](backend/app/models.py)), replaced specific cipher/curve names in backend defaults/errors ([documents.py](backend/app/routes/documents.py), [auth.py](backend/app/routes/auth.py)), scrubbed specific algorithm names from [README.md](README.md) & [THREATS.md](THREATS.md), and updated [test_e2ee.py](backend/tests/test_e2ee.py) to assert `encryption_alg` is omitted from API document payloads.
 
+### Prompt 53
+> *"do thing create a key when user request for the share access and when the user typed that key then the file should open instead of asking password."*
+
+- **What we built**:
+  1. **Readable Share Access Key Generation & Verification**: Added `generateReadableAccessKey`, `wrapDekWithAccessKey`, `verifyDocumentAccessKey`, and `isAccessKeyProtectedDoc` in [e2ee.js](frontend/src/utils/e2ee.js), plus backend support for Access Key wrapped DEK envelopes in [shares.py](backend/app/routes/shares.py).
+  2. **Key Creation UI**: Updated [ShareModal.jsx](frontend/src/components/ShareModal.jsx) so creating a Share Link or granting access by email generates a readable `TVK-XXXX-...` Share Access Key shown in a dedicated copy card without touching Web Storage.
+  3. **Zero-Password Unlock Flow**: Updated [App.jsx](frontend/src/App.jsx) so `/shared/:token` routes bypass `VaultUnlockGate` instead of prompting for the account password, and added Share Access Key prompts in [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx) and [SharedPage.jsx](frontend/src/pages/SharedPage.jsx) that verify the typed key locally before opening or downloading the file.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

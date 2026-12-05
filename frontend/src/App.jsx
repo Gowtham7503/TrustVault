@@ -56,7 +56,7 @@ function VaultUnlockGate() {
         </div>
         <form className="modal-body" onSubmit={handleSubmit}>
           <p style={{ margin: "0 0 14px", fontSize: "0.86rem", color: "#475569", lineHeight: 1.5 }}>
-            Your documents are protected with client-side AES-256-GCM encryption. Enter your
+            Your documents are protected with client-side end-to-end encryption. Enter your
             password to unwrap your vault key locally before viewing or uploading files.
           </p>
           {error && (
@@ -116,11 +116,9 @@ function ProtectedRoute({ children }) {
     return <Navigate to={`/login?next=${next}`} replace />;
   }
 
-  const hasLinkSecret =
-    location.pathname.startsWith("/shared/") &&
-    Boolean(extractShareSecretFromHash(location.hash));
+  const isSharedLinkRoute = location.pathname.startsWith("/shared/");
 
-  if (e2eeNeedsUnlock && !hasLinkSecret) {
+  if (e2eeNeedsUnlock && !isSharedLinkRoute) {
     return <VaultUnlockGate />;
   }
 

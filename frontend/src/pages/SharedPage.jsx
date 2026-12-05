@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Download, Eye, FileText, Lock } from "lucide-react";
+import { Download, Eye, FileText, KeyRound, Lock, X } from "lucide-react";
 import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
 import { useAuth } from "../context/AuthContext";
-import { downloadSecureDocument } from "../utils/e2ee";
+import {
+  downloadSecureDocument,
+  isAccessKeyProtectedDoc,
+  verifyDocumentAccessKey,
+} from "../utils/e2ee";
 
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -19,8 +23,13 @@ export default function SharedPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [viewerItem, setViewerItem] = useState(null);
+  const [docKeys, setDocKeys] = useState({});
+  const [keyPrompt, setKeyPrompt] = useState(null);
+  const [typedKey, setTypedKey] = useState("");
+  const [keyError, setKeyError] = useState("");
+  const [verifyingKey, setVerifyingKey] = useState(false);
 
-  const handleDownload = async (doc) => {
+  const runDownload = async (doc, secretOverride = "") => {
     setError("");
     try {
       await downloadSecureDocument({
@@ -28,9 +37,54 @@ export default function SharedPage() {
         downloadUrl: apiUrl(`/api/documents/${doc.id}/download`),
         privateKey,
         userPublicKey: user?.public_key,
+        linkSecret: secretOverride || docKeys[doc.share_id] || "",
       });
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleOpenViewer = (doc) => {
+    if (isAccessKeyProtectedDoc(doc) && !docKeys[doc.share_id]) {
+      setTypedKey("");
+      setKeyError("");
+      setKeyPrompt({ doc, action: "view" });
+      return;
+    }
+    setViewerItem(doc);
+  };
+
+  const handleDownload = async (doc) => {
+    if (isAccessKeyProtectedDoc(doc) && !docKeys[doc.share_id]) {
+      setTypedKey("");
+      setKeyError("");
+      setKeyPrompt({ doc, action: "download" });
+      return;
+    }
+    await runDownload(doc);
+  };
+
+  const handleVerifySharedKey = async (e) => {
+    e.preventDefault();
+    if (!keyPrompt) return;
+    setKeyError("");
+    setVerifyingKey(true);
+    try {
+      await verifyDocumentAccessKey(keyPrompt.doc, typedKey);
+      const cleanKey = typedKey.trim();
+      setDocKeys((prev) => ({ ...prev, [keyPrompt.doc.share_id]: cleanKey }));
+      const { doc, action } = keyPrompt;
+      setKeyPrompt(null);
+      setTypedKey("");
+      if (action === "view") {
+        setViewerItem(doc);
+      } else {
+        await runDownload(doc, cleanKey);
+      }
+    } catch (err) {
+      setKeyError(err.message || "Invalid share access key.");
+    } finally {
+      setVerifyingKey(false);
     }
   };
 
@@ -127,7 +181,7 @@ export default function SharedPage() {
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    onClick={() => setViewerItem(doc)}
+                    onClick={() => handleOpenViewer(doc)}
                   >
                     <Eye size={14} />
                     Open Viewer
@@ -155,10 +209,69 @@ export default function SharedPage() {
         </div>
       )}
 
+      {keyPrompt && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Enter share access key">
+          <div className="modal-panel" style={{ maxWidth: 460 }}>
+            <div className="modal-header">
+              <h2 className="modal-title">Enter Share Access Key</h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setKeyPrompt(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleVerifySharedKey}>
+              <div className="modal-body">
+                <p style={{ margin: "0 0 12px", fontSize: "0.84rem", color: "#475569" }}>
+                  Enter the Share Access Key provided for <strong>{keyPrompt.doc.title}</strong> to open it directly.
+                </p>
+                {keyError && (
+                  <div className="alert alert-error" style={{ marginBottom: 12 }}>
+                    <span>{keyError}</span>
+                  </div>
+                )}
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label className="form-label" htmlFor="shared-ak-input">
+                    Share Access Key
+                  </label>
+                  <input
+                    id="shared-ak-input"
+                    type="text"
+                    className="form-input"
+                    style={{ fontFamily: "var(--font-mono)" }}
+                    placeholder="TVK-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                    value={typedKey}
+                    onChange={(e) => setTypedKey(e.target.value)}
+                    required
+                    autoFocus
+                  />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setKeyPrompt(null)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={verifyingKey}>
+                  <KeyRound size={14} />
+                  {verifyingKey ? "Verifying..." : "Open File"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {viewerItem && (
         <DocumentViewerModal
           doc={viewerItem}
           permission={viewerItem.permission}
+          linkSecret={docKeys[viewerItem.share_id] || ""}
           onClose={() => {
             setViewerItem(null);
             load();

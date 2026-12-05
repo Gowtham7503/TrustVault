@@ -1,20 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Check, Copy, Link2, Plus, ShieldAlert, UserPlus, X } from "lucide-react";
+import { Check, Copy, KeyRound, Link2, Plus, ShieldAlert, UserPlus, X } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import {
   unwrapDocumentDek,
   wrapDekForRecipient,
-  wrapDekForShareLink,
+  wrapDekWithAccessKey,
 } from "../utils/e2ee";
-
-function getStoredLinkSecret(_linkId) {
-  return "";
-}
-
-function storeLinkSecret(_linkId, _secret) {
-  // Intentionally do not persist link secrets in Web Storage.
-}
 
 export default function ShareModal({ doc, onClose, onUpdated }) {
   const { user, privateKey } = useAuth();
@@ -32,7 +24,12 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
   // Email share state
   const [email, setEmail] = useState("");
   const [permission, setPermission] = useState("view");
+  const [useAccessKeyForEmail, setUseAccessKeyForEmail] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+
+  // Transient share access key card state (memory-only, never stored in Web Storage)
+  const [generatedAccessInfo, setGeneratedAccessInfo] = useState(null);
+  const [sessionKeys, setSessionKeys] = useState({});
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -70,21 +67,9 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     return url;
   };
 
-  const buildLinkUrl = (lk) => {
-    const base = `${window.location.origin}/shared/${lk.link_token}`;
-    if (!doc.is_e2ee) return base;
-    const sec = getStoredLinkSecret(lk.id);
-    return sec ? `${base}#k=${sec}` : base;
-  };
+  const buildLinkUrl = (lk) => `${window.location.origin}/shared/${lk.link_token}`;
 
   const handleCopyLink = async (lk) => {
-    const sec = getStoredLinkSecret(lk.id);
-    if (doc.is_e2ee && !sec) {
-      setError(
-        "This zero-knowledge link secret is not cached in this browser tab. Create a new link above to copy a fresh URL with its decryption key."
-      );
-      return;
-    }
     setError("");
     await copyText(lk.id, buildLinkUrl(lk));
   };
@@ -96,16 +81,16 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     setCreatingLink(true);
     try {
       let encryptedDek;
-      let linkSecretB64Url = "";
+      let accessKey = "";
       if (doc.is_e2ee) {
         const dekBytes = await unwrapDocumentDek(doc, {
           privateKey,
           userPublicKey: user?.public_key,
         });
         try {
-          const wrapped = await wrapDekForShareLink(dekBytes);
+          const wrapped = await wrapDekWithAccessKey(dekBytes);
           encryptedDek = wrapped.encryptedDekJson;
-          linkSecretB64Url = wrapped.linkSecretB64Url;
+          accessKey = wrapped.accessKey;
         } finally {
           dekBytes.fill(0);
         }
@@ -124,14 +109,21 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
       await loadAll();
       onUpdated?.();
       if (res?.link) {
-        if (linkSecretB64Url) {
-          storeLinkSecret(res.link.id, linkSecretB64Url);
+        const url = `${window.location.origin}/shared/${res.link.link_token}`;
+        if (accessKey) {
+          setSessionKeys((prev) => ({ ...prev, [res.link.id]: accessKey }));
+          setGeneratedAccessInfo({
+            id: res.link.id,
+            title: res.link.label || "Share Link Access Key",
+            url,
+            accessKey,
+          });
+          await copyText(`key-${res.link.id}`, accessKey);
+          setNotice("Share link and Access Key created. Share the link and key with your recipient.");
+        } else {
+          await copyText(res.link.id, url);
+          setNotice("New share link created and copied to clipboard.");
         }
-        const url = linkSecretB64Url
-          ? `${window.location.origin}/shared/${res.link.link_token}#k=${linkSecretB64Url}`
-          : `${window.location.origin}/shared/${res.link.link_token}`;
-        await copyText(res.link.id, url);
-        setNotice("New encrypted file share link created and copied to clipboard.");
       }
     } catch (err) {
       setError(err.message);
@@ -171,36 +163,58 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     setSubmitting(true);
     try {
       let extraPayload = {};
+      let createdAccessKey = "";
       if (doc.is_e2ee) {
-        const target = await api.getUserPublicKey(email);
-        if (!target.public_key) {
-          throw new Error(
-            `${target.email} has not signed in to initialize their encryption key yet. Use Share via Link above instead.`
-          );
-        }
         const dekBytes = await unwrapDocumentDek(doc, {
           privateKey,
           userPublicKey: user?.public_key,
         });
         try {
-          const wrappedForPeer = await wrapDekForRecipient(
-            dekBytes,
-            privateKey,
-            target.public_key
-          );
-          extraPayload = {
-            encrypted_dek: wrappedForPeer,
-            key_sender_public_key: user?.public_key,
-          };
+          if (useAccessKeyForEmail) {
+            const wrapped = await wrapDekWithAccessKey(dekBytes);
+            extraPayload = { encrypted_dek: wrapped.encryptedDekJson };
+            createdAccessKey = wrapped.accessKey;
+          } else {
+            const target = await api.getUserPublicKey(email);
+            if (!target.public_key) {
+              const wrapped = await wrapDekWithAccessKey(dekBytes);
+              extraPayload = { encrypted_dek: wrapped.encryptedDekJson };
+              createdAccessKey = wrapped.accessKey;
+            } else {
+              const wrappedForPeer = await wrapDekForRecipient(
+                dekBytes,
+                privateKey,
+                target.public_key
+              );
+              extraPayload = {
+                encrypted_dek: wrappedForPeer,
+                key_sender_public_key: user?.public_key,
+              };
+            }
+          }
         } finally {
           dekBytes.fill(0);
         }
       }
 
-      await api.shareDocument(doc.id, { email, permission, ...extraPayload });
+      const grantRes = await api.shareDocument(doc.id, { email, permission, ...extraPayload });
+      const targetEmail = email;
       setEmail("");
       await loadAll();
       onUpdated?.();
+      if (createdAccessKey && grantRes?.share) {
+        const shareUrl = `${window.location.origin}/shared/${grantRes.share.share_token}`;
+        setSessionKeys((prev) => ({ ...prev, [grantRes.share.id]: createdAccessKey }));
+        setGeneratedAccessInfo({
+          id: grantRes.share.id,
+          title: `Share Access Key for ${targetEmail}`,
+          url: shareUrl,
+          accessKey: createdAccessKey,
+        });
+        setNotice(`Access granted to ${targetEmail} with a Share Access Key.`);
+      } else {
+        setNotice(`Access granted to ${targetEmail}.`);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -254,6 +268,66 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
           {notice && (
             <div className="alert alert-success" style={{ marginBottom: 14 }}>
               <span>{notice}</span>
+            </div>
+          )}
+
+          {generatedAccessInfo && (
+            <div
+              style={{
+                marginBottom: 18,
+                padding: "14px 16px",
+                borderRadius: 12,
+                border: "1px solid #c7d2fe",
+                background: "#eef2ff",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, color: "#1e1b4b", fontSize: "0.9rem" }}>
+                <KeyRound size={15} />
+                <span>{generatedAccessInfo.title}</span>
+              </div>
+              <p style={{ margin: "4px 0 10px", fontSize: "0.78rem", color: "#4338ca" }}>
+                Send this key to the recipient. Typing it opens the file directly without asking for their account password.
+              </p>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  background: "#ffffff",
+                  border: "1px solid #cbd5e1",
+                  flexWrap: "wrap",
+                }}
+              >
+                <code style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: "0.86rem", color: "#0f172a" }}>
+                  {generatedAccessInfo.accessKey}
+                </code>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => copyText(`ak-${generatedAccessInfo.id}`, generatedAccessInfo.accessKey)}
+                  >
+                    {copiedId === `ak-${generatedAccessInfo.id}` ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedId === `ak-${generatedAccessInfo.id}` ? "Copied Key" : "Copy Key"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      copyText(
+                        `both-${generatedAccessInfo.id}`,
+                        `Link: ${generatedAccessInfo.url}\nAccess Key: ${generatedAccessInfo.accessKey}`
+                      )
+                    }
+                  >
+                    {copiedId === `both-${generatedAccessInfo.id}` ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedId === `both-${generatedAccessInfo.id}` ? "Copied" : "Copy Link + Key"}
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 
@@ -380,6 +454,17 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                           {copiedId === lk.id ? <Check size={13} /> : <Copy size={13} />}
                           {copiedId === lk.id ? "Copied" : "Copy Link"}
                         </button>
+                        {sessionKeys[lk.id] && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => copyText(`ak-${lk.id}`, sessionKeys[lk.id])}
+                            title="Copy Share Access Key"
+                          >
+                            {copiedId === `ak-${lk.id}` ? <Check size={13} /> : <KeyRound size={13} />}
+                            {copiedId === `ak-${lk.id}` ? "Key Copied" : "Copy Key"}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-danger btn-sm"
@@ -430,6 +515,26 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                   {submitting ? "Sharing..." : "Share"}
                 </button>
               </div>
+              {doc.is_e2ee && (
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    marginTop: 10,
+                    fontSize: "0.8rem",
+                    color: "#475569",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={useAccessKeyForEmail}
+                    onChange={(e) => setUseAccessKeyForEmail(e.target.checked)}
+                  />
+                  <span>Create a Share Access Key so the recipient opens with the key instead of their account password</span>
+                </label>
+              )}
             </form>
 
             {shares.map((s) => (

@@ -1,3 +1,4 @@
+import json
 import secrets
 from datetime import datetime, timedelta, timezone
 from flask import Blueprint, Response, g, jsonify, request
@@ -100,14 +101,28 @@ def share_document(doc_id: str):
         .first()
     )
 
-    if doc.is_e2ee and not existing_active and (not encrypted_dek or not key_sender_public_key):
-        return jsonify({"error": "Encrypted DEK and sender public key are required for E2EE document shares"}), 400
+    is_access_key_envelope = False
+    if encrypted_dek:
+        try:
+            env = json.loads(encrypted_dek)
+            is_access_key_envelope = isinstance(env, dict) and env.get("k") == "ak"
+        except (TypeError, ValueError):
+            is_access_key_envelope = False
+
+    if (
+        doc.is_e2ee
+        and not existing_active
+        and (not encrypted_dek or (not key_sender_public_key and not is_access_key_envelope))
+    ):
+        return jsonify({"error": "Encrypted DEK and recipient/access key wrapping are required for E2EE document shares"}), 400
 
     if existing_active:
         previous_permission = existing_active.permission
         existing_active.permission = permission
         if encrypted_dek:
             existing_active.encrypted_dek = encrypted_dek
+            if is_access_key_envelope:
+                existing_active.key_sender_public_key = None
         if key_sender_public_key:
             existing_active.key_sender_public_key = key_sender_public_key
         existing_active.updated_at = datetime.now(timezone.utc)

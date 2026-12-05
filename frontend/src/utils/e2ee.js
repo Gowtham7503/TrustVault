@@ -341,6 +341,78 @@ export async function wrapDekForRecipient(dekBytes, senderPrivateKey, recipientP
   });
 }
 
+const ACCESS_KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function normalizeAccessKey(rawKey) {
+  const cleaned = String(rawKey || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  if (!cleaned) return "";
+  return cleaned.startsWith("TVK") ? cleaned : `TVK${cleaned}`;
+}
+
+export function generateReadableAccessKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  let body = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    body += ACCESS_KEY_ALPHABET[bytes[i] & 31];
+  }
+  const groups = body.match(/.{1,4}/g) || [];
+  return `TVK-${groups.join("-")}`;
+}
+
+async function deriveAesKeyFromAccessKey(accessKey) {
+  const normalized = normalizeAccessKey(accessKey);
+  if (normalized.length < 12) {
+    throw new Error("Please enter a valid share access key.");
+  }
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
+  return crypto.subtle.importKey(
+    "raw",
+    digest,
+    { name: "AES-GCM" },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+export async function wrapDekWithAccessKey(dekBytes) {
+  const accessKey = generateReadableAccessKey();
+  const akKey = await deriveAesKeyFromAccessKey(accessKey);
+  const wrapIv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: wrapIv },
+    akKey,
+    dekBytes
+  );
+  return {
+    encryptedDekJson: JSON.stringify({
+      v: 2,
+      k: "ak",
+      iv: bytesToBase64(wrapIv),
+      ct: bytesToBase64(ct),
+    }),
+    accessKey,
+  };
+}
+
+export function isAccessKeyProtectedDoc(doc) {
+  if (!doc?.is_e2ee || !doc?.encrypted_dek) return false;
+  try {
+    const envelope = JSON.parse(doc.encrypted_dek);
+    return envelope?.k === "ak" || !doc.key_sender_public_key;
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyDocumentAccessKey(doc, accessKey) {
+  const dekBytes = await unwrapDocumentDek(doc, { linkSecret: accessKey });
+  dekBytes.fill(0);
+  return true;
+}
+
 export async function wrapDekForShareLink(dekBytes) {
   const linkSecret = crypto.getRandomValues(new Uint8Array(32));
   const linkKey = await crypto.subtle.importKey(
@@ -373,6 +445,19 @@ export async function unwrapDocumentDek(doc, { privateKey, userPublicKey, linkSe
       throw new Error("Encrypted share link metadata is missing.");
     }
     const envelope = JSON.parse(doc.encrypted_dek);
+    if (envelope.k === "ak") {
+      try {
+        const akKey = await deriveAesKeyFromAccessKey(linkSecret);
+        const dekBuf = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: base64ToBytes(envelope.iv) },
+          akKey,
+          base64ToBytes(envelope.ct)
+        );
+        return new Uint8Array(dekBuf);
+      } catch {
+        throw new Error("Invalid share access key. Please check the key and try again.");
+      }
+    }
     const linkKeyBytes = base64UrlToBytes(linkSecret);
     const linkKey = await crypto.subtle.importKey(
       "raw",
@@ -388,6 +473,10 @@ export async function unwrapDocumentDek(doc, { privateKey, userPublicKey, linkSe
     );
     linkKeyBytes.fill(0);
     return new Uint8Array(dekBuf);
+  }
+
+  if (doc.encrypted_dek && isAccessKeyProtectedDoc(doc)) {
+    throw new Error("Enter the share access key to decrypt this file.");
   }
 
   if (!privateKey) {
