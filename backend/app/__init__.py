@@ -19,9 +19,13 @@ from .routes.shares import shares_bp
 REQUIRED_CORS_ORIGINS = (
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "https://frontend-smoky-rho.vercel.app",
     "https://frontend-smoky-rho-mcc1tj999h.vercel.app",
-    "https://*.vercel.app",
+    "https://frontend-7oalv8tam-gowtham7503s-projects.vercel.app",
+    "https://frontend-*-gowtham7503s-projects.vercel.app",
 )
+
+_BLOCKED_EXPOSED_SUFFIXES = (".env", ".bak", ".sql", ".db", ".sqlite", ".sqlite3", ".log", ".swp", ".old")
 
 
 def _parse_cors_origins(raw_origins: str):
@@ -32,6 +36,8 @@ def _parse_cors_origins(raw_origins: str):
 
     merged = []
     for item in [*REQUIRED_CORS_ORIGINS, *raw_items]:
+        if item in ("https://*.vercel.app", "http://*.vercel.app"):
+            continue
         if item and item not in merged:
             merged.append(item)
 
@@ -92,44 +98,46 @@ def create_app(config_class=Config) -> Flask:
     app.register_blueprint(shares_bp)
     app.register_blueprint(audit_bp)
 
+    @app.before_request
+    def block_exposed_dotfiles_and_backups():
+        path_lower = (request.path or "").lower()
+        segments = [seg for seg in path_lower.split("/") if seg]
+        if any(seg.startswith(".") for seg in segments):
+            return jsonify({"error": "Not found"}), 404
+        if path_lower.endswith(_BLOCKED_EXPOSED_SUFFIXES):
+            return jsonify({"error": "Not found"}), 404
+        return None
+
     @app.after_request
     def apply_security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        if request.is_secure:
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
         if request.headers.get("Access-Control-Request-Private-Network") == "true":
             response.headers["Access-Control-Allow-Private-Network"] = "true"
         return response
 
     @app.route("/api/health", methods=["GET"])
     def health():
-        return jsonify(
-            {
-                "status": "ok",
-                "database": db.engine.dialect.name,
-            }
-        ), 200
+        return jsonify({"status": "ok"}), 200
 
     @app.route("/test-db", methods=["GET"])
     def test_db():
         try:
             result = db.session.execute(text("SELECT 1")).scalar()
             if result == 1:
-                dialect = db.engine.dialect.name
-                return jsonify(
-                    {
-                        "status": "success",
-                        "message": (
-                            "PostgreSQL connected!"
-                            if dialect == "postgresql"
-                            else f"{dialect} connected!"
-                        ),
-                        "database": "PostgreSQL" if dialect == "postgresql" else dialect,
-                    }
-                ), 200
+                return jsonify({"status": "success", "message": "Database connected!"}), 200
             return jsonify({"status": "error", "message": "Unexpected query result"}), 500
-        except Exception as e:
+        except Exception:
             db.session.rollback()
-            return jsonify({"status": "error", "message": str(e)}), 500
+            return jsonify({"status": "error", "message": "Database connection check failed"}), 500
 
     @app.errorhandler(413)
     def file_too_large(_err):

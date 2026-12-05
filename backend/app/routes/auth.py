@@ -1,8 +1,8 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from flask import Blueprint, Response, g, jsonify, make_response, request
 from werkzeug.security import check_password_hash, generate_password_hash
 from ..extensions import db
-from ..models import User
+from ..models import AuditLog, User
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import (
     clear_session_cookie,
@@ -84,6 +84,19 @@ def login():
 
     if not email or not password:
         return jsonify({"error": "Email and password are required"}), 400
+
+    window_start = datetime.now(timezone.utc) - timedelta(minutes=5)
+    recent_failures = (
+        AuditLog.query.filter(
+            AuditLog.action == "LOGIN_FAILED",
+            AuditLog.actor_email == email,
+            AuditLog.timestamp >= window_start,
+        ).count()
+    )
+    if recent_failures >= 10:
+        return jsonify(
+            {"error": "Too many failed login attempts. Please wait 5 minutes and try again."}
+        ), 429
 
     user = User.query.filter_by(email=email).first()
     if not user or not check_password_hash(user.password_hash, password):

@@ -23,7 +23,7 @@ services:
       - key: COOKIE_SAMESITE
         value: None
       - key: FRONTEND_ORIGIN
-        value: https://frontend-smoky-rho-mcc1tj999h.vercel.app,https://*.vercel.app
+        value: https://frontend-smoky-rho.vercel.app,https://frontend-7oalv8tam-gowtham7503s-projects.vercel.app,https://frontend-smoky-rho-mcc1tj999h.vercel.app,https://frontend-*-gowtham7503s-projects.vercel.app
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SECRET_KEY

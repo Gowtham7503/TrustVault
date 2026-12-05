@@ -105,3 +105,20 @@ DROP TRIGGER IF EXISTS trg_audit_logs_immutable ON audit_logs;
 CREATE TRIGGER trg_audit_logs_immutable
 BEFORE UPDATE OR DELETE ON audit_logs
 FOR EACH ROW EXECUTE FUNCTION prevent_audit_log_mutation();
+
+-- Lock down Supabase PostgREST exposure (RLS enabled with no public/anon policies)
+ALTER TABLE IF EXISTS public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.folders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.document_shares ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.document_share_links ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.audit_logs ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON TABLE public.users, public.sessions, public.folders, public.documents, public.document_shares, public.document_share_links, public.audit_logs FROM anon, authenticated;
+    END IF;
+END
+$$;

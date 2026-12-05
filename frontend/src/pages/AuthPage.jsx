@@ -15,12 +15,21 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
+function sanitizeNextPath(rawNext) {
+  if (!rawNext || typeof rawNext !== "string") return "/vault";
+  const trimmed = rawNext.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return "/vault";
+  }
+  return trimmed;
+}
+
 export default function AuthPage({ mode = "login" }) {
   const isRegister = mode === "register";
   const { login, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const nextPath = new URLSearchParams(location.search).get("next") || "/vault";
+  const nextPath = sanitizeNextPath(new URLSearchParams(location.search).get("next"));
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");

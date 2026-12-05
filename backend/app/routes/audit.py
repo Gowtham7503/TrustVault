@@ -16,7 +16,11 @@ def list_audit_logs():
     action_filter = (request.args.get("action") or "").strip().upper()
     doc_id_filter = (request.args.get("document_id") or "").strip()
     search = (request.args.get("q") or "").strip().lower()
-    limit = min(int(request.args.get("limit", 200)), 500)
+    try:
+        raw_limit = int(request.args.get("limit", 200))
+    except (TypeError, ValueError):
+        raw_limit = 200
+    limit = max(1, min(raw_limit, 500))
 
     query = AuditLog.query
 

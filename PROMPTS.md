@@ -298,6 +298,15 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   2. Normalized `RAW_API_BASE` in [client.js](frontend/src/api/client.js) to trim whitespace, trailing slashes, or accidental `/api` suffixes.
   3. Added a regression test in [test_edge_cases.py](backend/tests/test_edge_cases.py) verifying a valid `Bearer` token succeeds even when a stale revoked cookie is also present.
 
+### Prompt 43
+> `"Exposed files (.env, .git, backups) and open Supabase or Firebase data: verify frontend-7oalv8tam-gowtham7503s-projects.vercel.app to turn these on. Your code: API routes and who can call them, sign-in, database rules, secrets in the repo, dependencies, and the AI review. Add your code for the full scan. check up these security measures and correct them"`
+
+- **Security audit & fixes applied**:
+  1. **Database Rules / Supabase RLS**: Enabled PostgreSQL Row Level Security (`ENABLE ROW LEVEL SECURITY`) and revoked `anon`/`authenticated` table privileges across all 7 tables (`users`, `sessions`, `folders`, `documents`, `document_shares`, `document_share_links`, `audit_logs`) in [001_initial_postgresql.sql](backend/migrations/versions/001_initial_postgresql.sql) and [db_migrate.py](backend/app/db_migrate.py) so Supabase PostgREST cannot expose any table publicly.
+  2. **Exposed Files & Security Headers**: Added dotfile/backup path blocking (`404` for `/.env`, `/.git`, `*.sql`, `*.bak`, `*.db`, `*.sqlite`, `*.log`) in [__init__.py](backend/app/__init__.py) and [nginx.conf](frontend/nginx.conf), plus `Strict-Transport-Security`, `X-Frame-Options: DENY`, and `Permissions-Policy` headers across [__init__.py](backend/app/__init__.py), [vercel.json](vercel.json), and [frontend/vercel.json](frontend/vercel.json).
+  3. **CORS, Sign-In Rate Limiting & Info-Leak Hardening**: Tightened CORS wildcards from open `https://*.vercel.app` to `https://frontend-*-gowtham7503s-projects.vercel.app` + exact project domains (`https://frontend-7oalv8tam-gowtham7503s-projects.vercel.app`, `https://frontend-smoky-rho-mcc1tj999h.vercel.app`, `https://frontend-smoky-rho.vercel.app`) in [__init__.py](backend/app/__init__.py), [config.py](backend/app/config.py), and [render.yaml](render.yaml); removed raw DB exception details from `/test-db`; added login brute-force rate limiting (`429`) in [auth.py](backend/app/routes/auth.py); clamped integer parsing in [audit.py](backend/app/routes/audit.py); and sanitized `next` redirects against open redirects in [AuthPage.jsx](frontend/src/pages/AuthPage.jsx).
+  4. **Repo Secrets & Dependencies**: Replaced static fallback `SECRET_KEY` in [config.py](backend/app/config.py) with `secrets.token_hex(32)` and sanitized example credentials in [backend/.env.example](backend/.env.example), [docker-compose.yml](docker-compose.yml), and [alembic.ini](backend/alembic.ini); upgraded `react-router-dom` in [frontend/package.json](frontend/package.json) to resolve high/moderate `npm audit` advisories.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

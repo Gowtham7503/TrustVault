@@ -1,5 +1,6 @@
 import os
 import re
+import secrets
 from datetime import timedelta
 from dotenv import load_dotenv
 
@@ -46,7 +47,7 @@ def _normalize_database_url(url: str) -> str:
 
 
 class Config:
-    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-this-secret-key-trustvault")
+    SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
     SQLALCHEMY_DATABASE_URI = _normalize_database_url(
         os.environ.get("DATABASE_URL", "sqlite:///trustvault_dev.db")
     )
@@ -86,7 +87,7 @@ class Config:
 
     FRONTEND_ORIGIN = os.environ.get(
         "FRONTEND_ORIGIN",
-        "http://localhost:5173,http://127.0.0.1:5173,https://frontend-smoky-rho-mcc1tj999h.vercel.app,https://*.vercel.app",
+        "http://localhost:5173,http://127.0.0.1:5173,https://frontend-smoky-rho.vercel.app,https://frontend-smoky-rho-mcc1tj999h.vercel.app,https://frontend-7oalv8tam-gowtham7503s-projects.vercel.app,https://frontend-*-gowtham7503s-projects.vercel.app",
     )
     SERVE_FRONTEND = os.environ.get("SERVE_FRONTEND", "false").lower() == "true"
     FRONTEND_DIST_DIR = os.path.abspath(
@@ -106,6 +107,13 @@ class TestConfig(Config):
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     COOKIE_SECURE = False
     COOKIE_SAMESITE = "Lax"
+    FRONTEND_ORIGIN = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "https://frontend-smoky-rho.vercel.app,"
+        "https://frontend-smoky-rho-mcc1tj999h.vercel.app,"
+        "https://frontend-7oalv8tam-gowtham7503s-projects.vercel.app,"
+        "https://frontend-*-gowtham7503s-projects.vercel.app"
+    )
     SEED_ADMIN_EMAIL = ""
     SEED_ADMIN_PASSWORD = ""
     SUPABASE_URL = ""

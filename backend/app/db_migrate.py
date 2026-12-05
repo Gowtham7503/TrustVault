@@ -34,6 +34,31 @@ def init_database_and_triggers(app) -> None:
                     "ALTER TABLE document_share_links ADD COLUMN IF NOT EXISTS encrypted_dek TEXT",
                 ):
                     conn.execute(text(col_ddl))
+
+                for tbl in (
+                    "users",
+                    "sessions",
+                    "folders",
+                    "documents",
+                    "document_shares",
+                    "document_share_links",
+                    "audit_logs",
+                ):
+                    conn.execute(text(f"ALTER TABLE public.{tbl} ENABLE ROW LEVEL SECURITY"))
+
+                conn.execute(
+                    text(
+                        """
+                        DO $$
+                        BEGIN
+                            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+                                REVOKE ALL ON TABLE public.users, public.sessions, public.folders, public.documents, public.document_shares, public.document_share_links, public.audit_logs FROM anon, authenticated;
+                            END IF;
+                        END
+                        $$;
+                        """
+                    )
+                )
                 conn.execute(
                     text(
                         """

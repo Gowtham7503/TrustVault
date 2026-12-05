@@ -123,7 +123,7 @@ def test_vercel_origin_cors_preflight_allowed(app):
     c = app.test_client()
     for origin in (
         "https://frontend-smoky-rho-mcc1tj999h.vercel.app",
-        "https://preview-branch.vercel.app",
+        "https://frontend-7oalv8tam-gowtham7503s-projects.vercel.app",
     ):
         res = c.options(
             "/api/auth/me",
@@ -137,6 +137,33 @@ def test_vercel_origin_cors_preflight_allowed(app):
         assert res.headers.get("Access-Control-Allow-Origin") == origin
         assert res.headers.get("Access-Control-Allow-Credentials") == "true"
         assert res.headers.get("Access-Control-Allow-Private-Network") == "true"
+
+    # Untrusted third-party vercel origins must not be granted credentialed CORS
+    untrusted = c.options(
+        "/api/auth/me",
+        headers={
+            "Origin": "https://evil-attacker.vercel.app",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert untrusted.headers.get("Access-Control-Allow-Origin") is None
+
+
+def test_exposed_dotfiles_blocked_and_security_headers_and_login_rate_limit(app):
+    c = app.test_client()
+    for path in ("/.env", "/.git/HEAD", "/backup.sql", "/dump.db"):
+        res = c.get(path)
+        assert res.status_code == 404
+        assert res.headers.get("X-Frame-Options") == "DENY"
+        assert res.headers.get("X-Content-Type-Options") == "nosniff"
+        assert "camera=()" in res.headers.get("Permissions-Policy", "")
+
+    # Exceeding failed login threshold triggers 429 rate limit
+    for _ in range(10):
+        r = c.post("/api/auth/login", json={"email": "victim@example.com", "password": "wrong"})
+        assert r.status_code == 401
+    throttled = c.post("/api/auth/login", json={"email": "victim@example.com", "password": "wrong"})
+    assert throttled.status_code == 429
 
 
 def test_auth_session_endpoint_and_bearer_fallback_revocation(app):

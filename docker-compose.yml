@@ -3,9 +3,9 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: trustvault
-      POSTGRES_PASSWORD: trustvault_secret
-      POSTGRES_DB: trustvault
+      POSTGRES_USER: ${POSTGRES_USER:-trustvault}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-replace_with_local_pg_password}
+      POSTGRES_DB: ${POSTGRES_DB:-trustvault}
     ports:
       - "5432:5432"
     volumes:
@@ -23,14 +23,14 @@ services:
       db:
         condition: service_healthy
     environment:
-      SECRET_KEY: ${SECRET_KEY:-change-me-in-production-super-secret}
-      DATABASE_URL: postgresql://trustvault:trustvault_secret@db:5432/trustvault
+      SECRET_KEY: ${SECRET_KEY:-replace_with_random_dev_secret_key}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-trustvault}:${POSTGRES_PASSWORD:-replace_with_local_pg_password}@db:5432/${POSTGRES_DB:-trustvault}
       UPLOAD_DIR: /app/uploads
       FRONTEND_ORIGIN: http://localhost:5173
       COOKIE_SECURE: "false"
       COOKIE_SAMESITE: Lax
-      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@trustvault.local}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-AdminVault!2026ChangeMe}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
     ports:
       - "5000:5000"
     volumes:
