@@ -8,16 +8,11 @@ import {
   wrapDekForShareLink,
 } from "../utils/e2ee";
 
-const LINK_SECRET_PREFIX = "tv_link_sec_";
-
-function getStoredLinkSecret(linkId) {
-  void linkId;
+function getStoredLinkSecret(_linkId) {
   return "";
 }
 
-function storeLinkSecret(linkId, secret) {
-  void linkId;
-  void secret;
+function storeLinkSecret(_linkId, _secret) {
   // Intentionally do not persist link secrets in Web Storage.
 }
 

@@ -312,6 +312,16 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we fixed**: Added a strict `Content-Security-Policy` header (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; frame-src 'self' blob:; connect-src 'self' https://*.onrender.com http://127.0.0.1:5000 http://localhost:5000; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`) to [vercel.json](vercel.json) and [frontend/vercel.json](frontend/vercel.json).
 
+### Prompt 45
+> `"there is sensitive information available publicly in text box. Best fix: stop persisting linkSecretB64Url in sessionStorage and rely on the already-generated share URL fragment (#k=...) as the transport mechanism for the secret..."`
+
+- **What we fixed**: Updated `getStoredLinkSecret` and `storeLinkSecret` in [ShareModal.jsx](frontend/src/components/ShareModal.jsx) to return `""` and perform a no-op without reading or writing `sessionStorage`, removing cleartext storage of `linkSecretB64Url` while keeping the `#k=...` URL fragment copy flow intact.
+
+### Prompt 46
+> `"Uncontrolled data use in path control vulnerabulity is there... In backend/app/__init__.py, update serve_spa in the SERVE_FRONTEND block..."`
+
+- **What we fixed**: Hardened `serve_spa` inside [__init__.py](backend/app/__init__.py) by canonicalizing `dist_dir_abs = os.path.abspath(...)` and `candidate_abs = os.path.abspath(os.path.join(dist_dir_abs, path))`, enforcing containment via `os.path.commonpath([dist_dir_abs, candidate_abs]) == dist_dir_abs` (rejecting traversal with `404`), serving `safe_rel_path = os.path.relpath(candidate_abs, dist_dir_abs)`, resolving `index.html` from `dist_dir_abs`, and adding `test_serve_spa_blocks_path_traversal` in [test_edge_cases.py](backend/tests/test_edge_cases.py).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

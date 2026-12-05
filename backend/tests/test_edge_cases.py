@@ -166,6 +166,34 @@ def test_exposed_dotfiles_blocked_and_security_headers_and_login_rate_limit(app)
     assert throttled.status_code == 429
 
 
+def test_serve_spa_blocks_path_traversal(tmp_path):
+    from app import create_app
+    from app.config import TestConfig
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html>SPA</html>", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("TOP_SECRET", encoding="utf-8")
+
+    class SpaConfig(TestConfig):
+        UPLOAD_DIR = str(tmp_path / "uploads")
+        SERVE_FRONTEND = True
+        FRONTEND_DIST_DIR = str(dist)
+
+    spa_app = create_app(SpaConfig)
+    c = spa_app.test_client()
+
+    # Legitimate SPA route works
+    ok = c.get("/vault")
+    assert ok.status_code == 200
+    assert b"SPA" in ok.data
+
+    # Path traversal outside dist_dir must never read parent files
+    trav = c.get("/..%2fsecret.txt")
+    assert trav.status_code == 404
+    assert b"TOP_SECRET" not in trav.data
+
+
 def test_auth_session_endpoint_and_bearer_fallback_revocation(app):
     anon = app.test_client()
     sess = anon.get("/api/auth/session")

@@ -145,19 +145,27 @@ def create_app(config_class=Config) -> Flask:
         return jsonify({"error": f"File exceeds maximum allowed upload size ({max_mb} MB)"}), 413
 
     if app.config.get("SERVE_FRONTEND"):
-        dist_dir = app.config["FRONTEND_DIST_DIR"]
+        dist_dir_abs = os.path.abspath(app.config["FRONTEND_DIST_DIR"])
 
         @app.route("/", defaults={"path": ""})
         @app.route("/<path:path>")
         def serve_spa(path: str):
             if path.startswith("api/"):
                 return jsonify({"error": "Endpoint not found"}), 404
-            candidate = os.path.join(dist_dir, path)
-            if path and os.path.isfile(candidate):
-                return send_from_directory(dist_dir, path)
-            index_file = os.path.join(dist_dir, "index.html")
+            if path:
+                candidate_abs = os.path.abspath(os.path.join(dist_dir_abs, path))
+                try:
+                    in_root = os.path.commonpath([dist_dir_abs, candidate_abs]) == dist_dir_abs
+                except ValueError:
+                    in_root = False
+                if not in_root:
+                    return jsonify({"error": "Not found"}), 404
+                if os.path.isfile(candidate_abs):
+                    safe_rel_path = os.path.relpath(candidate_abs, dist_dir_abs)
+                    return send_from_directory(dist_dir_abs, safe_rel_path)
+            index_file = os.path.join(dist_dir_abs, "index.html")
             if os.path.isfile(index_file):
-                return send_from_directory(dist_dir, "index.html")
+                return send_from_directory(dist_dir_abs, "index.html")
             return jsonify({"error": "Frontend build not found"}), 404
 
     init_database_and_triggers(app)
