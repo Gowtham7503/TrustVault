@@ -11,20 +11,14 @@ import {
 const LINK_SECRET_PREFIX = "tv_link_sec_";
 
 function getStoredLinkSecret(linkId) {
-  try {
-    return sessionStorage.getItem(`${LINK_SECRET_PREFIX}${linkId}`) || "";
-  } catch {
-    return "";
-  }
+  void linkId;
+  return "";
 }
 
 function storeLinkSecret(linkId, secret) {
-  if (!linkId || !secret) return;
-  try {
-    sessionStorage.setItem(`${LINK_SECRET_PREFIX}${linkId}`, secret);
-  } catch {
-    // Ignore restricted sessionStorage
-  }
+  void linkId;
+  void secret;
+  // Intentionally do not persist link secrets in Web Storage.
 }
 
 export default function ShareModal({ doc, onClose, onUpdated }) {
