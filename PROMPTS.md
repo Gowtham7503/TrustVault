@@ -348,6 +348,11 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. Added `.modal-footer` styles (`padding: 16px 24px`, top border, spacing, and alignment) to [app.css](frontend/src/styles/app.css) so footer buttons in the Active Sessions and Change Password modals align cleanly inside the modal panel edges.
   2. Switched the Change Password form inputs from undefined `.form-group` to `.form-field` in [AppShell.jsx](frontend/src/components/AppShell.jsx).
 
+### Prompt 50
+> *"Your E2EE private key is re-encrypted locally with your new password. this is not neccessary line in change passsword"*
+
+- **What we changed**: Removed the unnecessary subtitle line and simplified the heading to `Change Password` in [AppShell.jsx](frontend/src/components/AppShell.jsx).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

@@ -615,12 +615,7 @@ export default function AppShell({
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Change password">
           <div className="modal-panel">
             <div className="modal-header">
-              <div>
-                <h2 className="modal-title">Change Password &amp; Re-Wrap Key</h2>
-                <p style={{ fontSize: "0.82rem", color: "#64748b", marginTop: 2 }}>
-                  Your E2EE private key is re-encrypted locally with your new password.
-                </p>
-              </div>
+              <h2 className="modal-title">Change Password</h2>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(false)}>
                 <X size={16} />
               </button>
