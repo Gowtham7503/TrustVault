@@ -11,6 +11,8 @@ const ACTIONS = [
   "REVOKE",
   "VIEW",
   "DOWNLOAD",
+  "TRASH",
+  "RESTORE",
   "DELETE",
   "FOLDER_CREATE",
   "FOLDER_RENAME",

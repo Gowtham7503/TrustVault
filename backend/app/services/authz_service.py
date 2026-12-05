@@ -25,6 +25,9 @@ def authorize_document_access(
     if required_level not in VALID_SHARE_PERMISSIONS:
         return AuthzDecision(allowed=False, deny_reason="invalid_required_level")
 
+    if doc.trashed_at is not None:
+        return AuthzDecision(allowed=False, deny_reason="document_in_trash")
+
     if doc.owner_id == user.id:
         return AuthzDecision(allowed=True, effective_permission="owner")
 

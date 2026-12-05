@@ -44,6 +44,7 @@ def _browse_folder_response(user, current_folder):
     )
     docs_in_folder = (
         Document.query.filter_by(owner_id=user.id, folder_id=folder_id)
+        .filter(Document.trashed_at.is_(None))
         .order_by(Document.created_at.desc())
         .all()
     )
@@ -55,7 +56,14 @@ def _browse_folder_response(user, current_folder):
 
     all_owned_docs = (
         Document.query.filter_by(owner_id=user.id)
+        .filter(Document.trashed_at.is_(None))
         .order_by(Document.title.asc())
+        .all()
+    )
+    trashed_docs = (
+        Document.query.filter_by(owner_id=user.id)
+        .filter(Document.trashed_at.isnot(None))
+        .order_by(Document.trashed_at.desc())
         .all()
     )
     owned_doc_ids = [d.id for d in all_owned_docs]
@@ -115,7 +123,7 @@ def _browse_folder_response(user, current_folder):
     saved_vault_items = []
     for item in saved_rows:
         doc = item.document
-        if not doc:
+        if not doc or doc.trashed_at is not None:
             continue
         share = item.share
         link = item.share_link
@@ -172,6 +180,7 @@ def _browse_folder_response(user, current_folder):
             ],
             "shared_vault_items": folder_shortcuts,
             "all_shared_vault_items": saved_vault_items,
+            "trashed_documents": [d.to_dict(include_share_count=True) for d in trashed_docs],
             "all_folders": [f.to_dict() for f in all_owner_folders],
             "all_documents": [
                 d.to_dict(
@@ -187,6 +196,7 @@ def _browse_folder_response(user, current_folder):
                 "active_shares": total_active_shares,
                 "shared_with_me": inbound_shared_count,
                 "total_folders": len(all_owner_folders),
+                "trashed_count": len(trashed_docs),
                 **storage_summary,
             },
         }

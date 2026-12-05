@@ -95,3 +95,55 @@ def test_folder_access_strictly_owner_only(app):
         == 403
     )
     assert bob.delete(f"/api/folders/{alice_folder['id']}").status_code == 403
+
+
+def test_trash_bin_restore_empty_and_permanent_delete(app):
+    alice, _ = register_user(app, "alice-trash@example.com", full_name="Alice Trash")
+    bob, _ = register_user(app, "bob-trash@example.com", full_name="Bob Trash")
+
+    d1 = alice.post(
+        "/api/documents",
+        data={"title": "Keep In Trash", "file": (io.BytesIO(b"trash me"), "t1.txt")},
+        content_type="multipart/form-data",
+    ).get_json()["document"]
+    d2 = alice.post(
+        "/api/documents",
+        data={"title": "Perm Delete Me", "file": (io.BytesIO(b"burn me"), "t2.txt")},
+        content_type="multipart/form-data",
+    ).get_json()["document"]
+
+    # Share d1 with Bob, then move d1 to Trash -> Bob loses access immediately
+    assert alice.post(f"/api/documents/{d1['id']}/shares", json={"email": "bob-trash@example.com", "permission": "view"}).status_code == 201
+    assert bob.get(f"/api/documents/{d1['id']}/view").status_code == 200
+
+    # Non-owner cannot trash or restore
+    assert bob.post(f"/api/documents/{d1['id']}/trash").status_code == 403
+    assert bob.post(f"/api/documents/{d1['id']}/restore").status_code == 403
+
+    tr = alice.post(f"/api/documents/{d1['id']}/trash")
+    assert tr.status_code == 200
+    assert bob.get(f"/api/documents/{d1['id']}/view").status_code == 403
+    assert alice.get(f"/api/documents/{d1['id']}/view").status_code == 403
+
+    vault = alice.get("/api/folders/vault").get_json()
+    assert [d["id"] for d in vault["documents"]] == [d2["id"]]
+    assert [d["id"] for d in vault["trashed_documents"]] == [d1["id"]]
+    assert vault["stats"]["trashed_count"] == 1
+
+    # Restore d1 -> returns to Vault and Bob regains access
+    res_restore = alice.post(f"/api/documents/{d1['id']}/restore")
+    assert res_restore.status_code == 200
+    assert bob.get(f"/api/documents/{d1['id']}/view").status_code == 200
+    assert alice.get("/api/documents/trash").get_json()["documents"] == []
+
+    # Permanent delete d2 directly from options (bypasses trash & deletes blob)
+    assert len(os.listdir(app.config["UPLOAD_DIR"])) == 2
+    assert alice.delete(f"/api/documents/{d2['id']}").status_code == 200
+    assert len(os.listdir(app.config["UPLOAD_DIR"])) == 1
+
+    # Trash d1 then Empty Trash -> permanently destroys remaining blob
+    assert alice.post(f"/api/documents/{d1['id']}/trash").status_code == 200
+    emp = alice.delete("/api/documents/trash")
+    assert emp.status_code == 200
+    assert emp.get_json()["deleted_count"] == 1
+    assert len(os.listdir(app.config["UPLOAD_DIR"])) == 0

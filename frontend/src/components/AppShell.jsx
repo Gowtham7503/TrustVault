@@ -651,6 +651,31 @@ export default function AppShell({
             </NavLink>
 
             {sidebarTree && <div className="drive-tree-container">{sidebarTree}</div>}
+
+            <NavLink
+              to="/trash"
+              className={({ isActive }) => `drive-nav-item ${isActive ? "active" : ""}`}
+              style={{ marginTop: 6, justifyContent: "space-between" }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                <Trash2 size={16} />
+                <span>Trash Bin</span>
+              </span>
+              {(sidebarStats?.trashed_count || 0) > 0 && (
+                <span
+                  style={{
+                    background: "#fee2e2",
+                    color: "#b91c1c",
+                    borderRadius: 999,
+                    padding: "1px 7px",
+                    fontSize: "0.7rem",
+                    fontWeight: 700,
+                  }}
+                >
+                  {sidebarStats.trashed_count}
+                </span>
+              )}
+            </NavLink>
           </nav>
 
           {sidebarStats && (() => {

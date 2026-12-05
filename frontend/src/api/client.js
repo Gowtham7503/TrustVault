@@ -105,6 +105,13 @@ export const api = {
     apiRequest(`/api/documents/${id}`, { method: "PATCH", body: payload }),
   deleteDocument: (id) =>
     apiRequest(`/api/documents/${id}`, { method: "DELETE" }),
+  listTrash: () => apiRequest("/api/documents/trash"),
+  trashDocument: (id) =>
+    apiRequest(`/api/documents/${id}/trash`, { method: "POST" }),
+  restoreDocument: (id) =>
+    apiRequest(`/api/documents/${id}/restore`, { method: "POST" }),
+  emptyTrash: () =>
+    apiRequest("/api/documents/trash", { method: "DELETE" }),
 
   browseFolder: (folderId = null) => {
     const qs = folderId ? `?folder_id=${encodeURIComponent(folderId)}` : "";

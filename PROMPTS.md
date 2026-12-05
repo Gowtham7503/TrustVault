@@ -397,6 +397,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   3. **View-Only Image Anti-Screenshot Shield**: Replaced raw `<img>` elements on view-only images with watermarked `<canvas>` rendering, focus/visibility privacy curtain, capture-shortcut interception, and `@media print` hiding in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) and [app.css](frontend/src/styles/app.css).
   4. **Separated Expired/Inactive Links**: Filtered the main Share via Link list in [ShareModal.jsx](frontend/src/components/ShareModal.jsx) to active links only and moved expired/revoked/exhausted links into a collapsible **Your Created Links** section.
 
+### Prompt 59
+> *"add an trash bin there in the vault also we can add permanant delete the options section after that"*
+
+- **What we built**:
+  1. **Trash Bin Lifecycle**: Added `trashed_at` on `Document` ([models.py](backend/app/models.py), [db_migrate.py](backend/app/db_migrate.py)), denied trashed access in [authz_service.py](backend/app/services/authz_service.py) & [shares.py](backend/app/routes/shares.py), excluded trashed files from [folders.py](backend/app/routes/folders.py) & [documents.py](backend/app/routes/documents.py), and added `/api/documents/trash`, `/api/documents/<id>/trash`, `/api/documents/<id>/restore`, and `DELETE /api/documents/trash` (Empty Trash).
+  2. **Vault Sidebar & Options UI**: Added the **Trash Bin** item + count pill in [AppShell.jsx](frontend/src/components/AppShell.jsx) and `/trash` route in [App.jsx](frontend/src/App.jsx), added **Restore**, **Empty Trash**, and **Permanent Delete** inside the Trash view in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), updated the file options section (selection bar & context menu) with **Move to Trash** followed by **Permanent Delete**, and added `TRASH`/`RESTORE` filters in [AuditPage.jsx](frontend/src/pages/AuditPage.jsx).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

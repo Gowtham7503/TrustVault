@@ -29,6 +29,7 @@ def init_database_and_triggers(app) -> None:
                     "ALTER TABLE documents ADD COLUMN IF NOT EXISTS encryption_iv VARCHAR(64)",
                     "ALTER TABLE documents ADD COLUMN IF NOT EXISTS owner_wrapped_dek TEXT",
                     "ALTER TABLE documents ADD COLUMN IF NOT EXISTS plaintext_sha256 VARCHAR(64)",
+                    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS trashed_at TIMESTAMPTZ",
                     "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS encrypted_dek TEXT",
                     "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS key_sender_public_key TEXT",
                     "ALTER TABLE document_share_links ADD COLUMN IF NOT EXISTS encrypted_dek TEXT",
@@ -127,6 +128,7 @@ def init_database_and_triggers(app) -> None:
                         ("encryption_iv", "VARCHAR(64)"),
                         ("owner_wrapped_dek", "TEXT"),
                         ("plaintext_sha256", "VARCHAR(64)"),
+                        ("trashed_at", "DATETIME"),
                     ],
                     "document_shares": [
                         ("encrypted_dek", "TEXT"),

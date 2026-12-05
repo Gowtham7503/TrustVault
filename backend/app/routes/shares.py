@@ -502,7 +502,7 @@ def _resolve_active_token(token: str, user: User):
     share = DocumentShare.query.filter_by(share_token=token).first()
     if share:
         doc = db.session.get(Document, share.document_id)
-        if not doc:
+        if not doc or doc.trashed_at is not None:
             return None, None, "user_share", None, "document_not_found"
         if share.shared_with_user_id != user.id and doc.owner_id != user.id:
             return doc, None, "user_share", share, "token_belongs_to_another_user"
@@ -513,7 +513,7 @@ def _resolve_active_token(token: str, user: User):
     link = DocumentShareLink.query.filter_by(link_token=token).first()
     if link:
         doc = db.session.get(Document, link.document_id)
-        if not doc:
+        if not doc or doc.trashed_at is not None:
             return None, None, "share_link", None, "document_not_found"
         if link.revoked_at is not None:
             return doc, None, "share_link", link, "share_link_revoked"

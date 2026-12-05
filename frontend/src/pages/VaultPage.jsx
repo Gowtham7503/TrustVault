@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
+  Archive,
   ArrowUp,
   Check,
   ChevronDown,
@@ -18,6 +19,7 @@ import {
   List,
   Lock,
   MoreVertical,
+  RotateCcw,
   ShieldCheck,
   Trash2,
   Upload,
@@ -143,7 +145,7 @@ function HierarchyTreeBranch({
   );
 }
 
-export default function VaultPage() {
+export default function VaultPage({ trashMode = false }) {
   const { "*": routePath = "" } = useParams();
   const navigate = useNavigate();
   const { user, privateKey, refreshMe } = useAuth();
@@ -154,6 +156,7 @@ export default function VaultPage() {
   const [documents, setDocuments] = useState([]);
   const [allFolders, setAllFolders] = useState([]);
   const [allDocuments, setAllDocuments] = useState([]);
+  const [trashedDocuments, setTrashedDocuments] = useState([]);
   const [sharedShortcuts, setSharedShortcuts] = useState([]);
   const [allSharedShortcuts, setAllSharedShortcuts] = useState([]);
   const [collapsedMap, setCollapsedMap] = useState({});
@@ -242,6 +245,7 @@ export default function VaultPage() {
         setDocuments(data.documents);
         setAllFolders(data.all_folders);
         setAllDocuments(data.all_documents || []);
+        setTrashedDocuments(data.trashed_documents || []);
         setSharedShortcuts(data.shared_vault_items || []);
         setAllSharedShortcuts(data.all_shared_vault_items || []);
         setStats(data.stats);
@@ -532,10 +536,63 @@ export default function VaultPage() {
     await performFileQueueUpload(selectedFiles, uploadTitle);
   };
 
+  const filteredTrashDocuments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return trashedDocuments;
+    return trashedDocuments.filter(
+      (d) =>
+        d.title.toLowerCase().includes(q) ||
+        d.original_filename.toLowerCase().includes(q)
+    );
+  }, [trashedDocuments, searchQuery]);
+
+  const handleTrashDoc = async (doc) => {
+    setError("");
+    setNotice("");
+    try {
+      const res = await api.trashDocument(doc.id);
+      setNotice(res.message || `"${doc.title}" moved to Trash Bin.`);
+      await fetchHierarchy();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleRestoreDoc = async (doc) => {
+    setError("");
+    setNotice("");
+    try {
+      const res = await api.restoreDocument(doc.id);
+      setNotice(res.message || `"${doc.title}" restored to your Vault.`);
+      await fetchHierarchy();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    if (
+      !window.confirm(
+        `Permanently delete all ${trashedDocuments.length} file(s) in Trash Bin? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setError("");
+    setNotice("");
+    try {
+      const res = await api.emptyTrash();
+      setNotice(res.message || "Trash Bin emptied permanently.");
+      await fetchHierarchy();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const handleDeleteDoc = async (doc) => {
     if (
       !window.confirm(
-        `Permanently delete "${doc.title}"? Its audit history will remain intact.`
+        `Permanently delete "${doc.title}" forever? This bypasses Trash Bin and cannot be undone. Audit history remains intact.`
       )
     ) {
       return;
@@ -544,7 +601,7 @@ export default function VaultPage() {
     setNotice("");
     try {
       await api.deleteDocument(doc.id);
-      setNotice(`"${doc.title}" deleted. Audit trail preserved.`);
+      setNotice(`"${doc.title}" permanently deleted. Audit trail preserved.`);
       await fetchHierarchy();
     } catch (err) {
       setError(err.message);
@@ -627,7 +684,7 @@ export default function VaultPage() {
         {/* Top Title + Drive Segmented List/Grid Toggle */}
         <div className="drive-card-header">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {parentBreadcrumb && (
+            {!trashMode && parentBreadcrumb && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -638,34 +695,50 @@ export default function VaultPage() {
               </button>
             )}
             <h1 className="drive-card-title">
-              {currentFolderId ? currentFolderName : "Welcome to TrustVault"}
+              {trashMode
+                ? "Trash Bin"
+                : currentFolderId
+                  ? currentFolderName
+                  : "Welcome to TrustVault"}
             </h1>
           </div>
 
-          <div className="drive-view-pill" role="group" aria-label="View mode">
+          {trashMode ? (
             <button
               type="button"
-              className={`drive-view-btn ${viewMode === "list" ? "active" : ""}`}
-              onClick={() => setViewMode("list")}
-              title="List view"
+              className="btn btn-danger btn-sm"
+              onClick={handleEmptyTrash}
+              disabled={trashedDocuments.length === 0}
             >
-              {viewMode === "list" && <Check size={14} />}
-              <List size={16} />
+              <Trash2 size={14} />
+              Empty Trash
             </button>
-            <button
-              type="button"
-              className={`drive-view-btn ${viewMode === "grid" ? "active" : ""}`}
-              onClick={() => setViewMode("grid")}
-              title="Grid view"
-            >
-              {viewMode === "grid" && <Check size={14} />}
-              <LayoutGrid size={16} />
-            </button>
-          </div>
+          ) : (
+            <div className="drive-view-pill" role="group" aria-label="View mode">
+              <button
+                type="button"
+                className={`drive-view-btn ${viewMode === "list" ? "active" : ""}`}
+                onClick={() => setViewMode("list")}
+                title="List view"
+              >
+                {viewMode === "list" && <Check size={14} />}
+                <List size={16} />
+              </button>
+              <button
+                type="button"
+                className={`drive-view-btn ${viewMode === "grid" ? "active" : ""}`}
+                onClick={() => setViewMode("grid")}
+                title="Grid view"
+              >
+                {viewMode === "grid" && <Check size={14} />}
+                <LayoutGrid size={16} />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Drive-style Contextual Selection Action Pill Bar */}
-        {selectedItem ? (
+        {!trashMode && selectedItem ? (
           <div className="drive-selection-bar" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
@@ -755,9 +828,17 @@ export default function VaultPage() {
                 </button>
                 <button
                   type="button"
+                  className="drive-sel-action"
+                  onClick={() => handleTrashDoc(selectedItem.item)}
+                  title="Move to Trash"
+                >
+                  <Archive size={16} />
+                </button>
+                <button
+                  type="button"
                   className="drive-sel-action drive-sel-action--danger"
                   onClick={() => handleDeleteDoc(selectedItem.item)}
-                  title="Delete file"
+                  title="Permanent Delete"
                 >
                   <Trash2 size={16} />
                 </button>
@@ -768,7 +849,11 @@ export default function VaultPage() {
           <div className="drive-section-label">
             <ChevronDown size={15} />
             <span>
-              {currentFolderId ? `Files & Folders in ${currentFolderName}` : "Vault Hierarchy"}
+              {trashMode
+                ? "Deleted files (restore to Vault or permanently delete)"
+                : currentFolderId
+                  ? `Files & Folders in ${currentFolderName}`
+                  : "Vault Hierarchy"}
             </span>
           </div>
         )}
@@ -786,7 +871,75 @@ export default function VaultPage() {
         {/* Scrollable Content Area */}
         <div className="drive-scroll-area">
           {loading ? (
-            <div className="fm-empty-box">Loading {currentFolderName}...</div>
+            <div className="fm-empty-box">
+              {trashMode ? "Loading Trash Bin..." : `Loading ${currentFolderName}...`}
+            </div>
+          ) : trashMode ? (
+            filteredTrashDocuments.length === 0 ? (
+              <div className="fm-empty-box">
+                <Trash2 size={38} color="#94a3b8" />
+                <div style={{ fontWeight: 700, fontSize: "1.02rem", marginTop: 10 }}>
+                  {isGlobalSearch ? "No matching trashed files" : "Trash Bin is empty"}
+                </div>
+                <div style={{ fontSize: "0.86rem", color: "#64748b", margin: "4px 0 18px" }}>
+                  Files moved to Trash appear here until you restore or permanently delete them.
+                </div>
+              </div>
+            ) : (
+              <table className="drive-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Size</th>
+                    <th>Moved to Trash</th>
+                    <th style={{ textAlign: "right" }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredTrashDocuments.map((doc) => (
+                    <tr key={doc.id} className="drive-row">
+                      <td>
+                        <div className="drive-name-cell">
+                          <span className="fm-mini-icon fm-mini-icon--file">
+                            <FileText size={15} />
+                          </span>
+                          <div>
+                            <div className="fm-item-name">{doc.title}</div>
+                            <div className="fm-item-sub">{doc.original_filename}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td style={{ color: "#64748b", whiteSpace: "nowrap" }}>
+                        {formatBytes(doc.size_bytes)}
+                      </td>
+                      <td style={{ color: "#64748b", whiteSpace: "nowrap" }}>
+                        {doc.trashed_at ? new Date(doc.trashed_at).toLocaleString() : "—"}
+                      </td>
+                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                        <div style={{ display: "inline-flex", gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleRestoreDoc(doc)}
+                          >
+                            <RotateCcw size={13} />
+                            Restore
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleDeleteDoc(doc)}
+                          >
+                            <Trash2 size={13} />
+                            Permanent Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
           ) : filteredFolders.length === 0 && filteredDocuments.length === 0 && filteredShortcuts.length === 0 ? (
             <div className="fm-empty-box">
               <FolderOpen size={38} color="#94a3b8" />
@@ -1459,6 +1612,18 @@ export default function VaultPage() {
               <div className="fm-ctx-divider" />
               <button
                 type="button"
+                className="fm-ctx-item"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  handleTrashDoc(target);
+                }}
+              >
+                <Archive size={15} />
+                <span>Move to Trash</span>
+              </button>
+              <button
+                type="button"
                 className="fm-ctx-item fm-ctx-item--danger"
                 onClick={() => {
                   const target = contextMenu.item;
@@ -1467,7 +1632,7 @@ export default function VaultPage() {
                 }}
               >
                 <Trash2 size={15} />
-                <span>Delete File</span>
+                <span>Permanent Delete</span>
               </button>
             </>
           )}

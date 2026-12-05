@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from flask import Blueprint, Response, g, jsonify, request
 from ..extensions import db
 from ..models import Document, DocumentShare, Folder
@@ -37,6 +38,7 @@ def list_documents():
     user = g.current_user
     owned_docs = (
         Document.query.filter_by(owner_id=user.id)
+        .filter(Document.trashed_at.is_(None))
         .order_by(Document.created_at.desc())
         .all()
     )
@@ -51,7 +53,7 @@ def list_documents():
     shared_list = []
     for share in active_shares:
         doc = share.document
-        if doc:
+        if doc and doc.trashed_at is None:
             item = doc.to_dict()
             item["permission"] = share.permission
             item["share_id"] = share.id
@@ -375,3 +377,104 @@ def delete_document(doc_id: str):
 
     delete_stored_file(storage_filename)
     return jsonify({"message": "Document permanently deleted"}), 200
+
+
+@documents_bp.route("/trash", methods=["GET"])
+@require_auth
+def list_trashed_documents():
+    trashed = (
+        Document.query.filter_by(owner_id=g.current_user.id)
+        .filter(Document.trashed_at.isnot(None))
+        .order_by(Document.trashed_at.desc())
+        .all()
+    )
+    return jsonify({"documents": [d.to_dict(include_share_count=True) for d in trashed]}), 200
+
+
+@documents_bp.route("/<doc_id>/trash", methods=["POST"])
+@require_auth
+def trash_document(doc_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    if not authorize_document_manage(user, doc):
+        return jsonify({"error": "Only the document owner or admin can move this document to Trash"}), 403
+    if doc.trashed_at is not None:
+        return jsonify({"document": doc.to_dict(include_share_count=True), "message": "Already in Trash Bin"}), 200
+
+    doc.trashed_at = datetime.now(timezone.utc)
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="TRASH",
+        document_id=doc.id,
+        document_title=doc.title,
+        document_owner_id=doc.owner_id,
+        details={"ip": _client_ip()},
+    )
+    db.session.commit()
+    return jsonify({"document": doc.to_dict(include_share_count=True), "message": f'"{doc.title}" moved to Trash Bin'}), 200
+
+
+@documents_bp.route("/<doc_id>/restore", methods=["POST"])
+@require_auth
+def restore_document(doc_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    if not authorize_document_manage(user, doc):
+        return jsonify({"error": "Only the document owner or admin can restore this document"}), 403
+    if doc.trashed_at is None:
+        return jsonify({"document": doc.to_dict(include_share_count=True), "message": "Document is already active"}), 200
+
+    if doc.folder_id and not db.session.get(Folder, doc.folder_id):
+        doc.folder_id = None
+    doc.trashed_at = None
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="RESTORE",
+        document_id=doc.id,
+        document_title=doc.title,
+        document_owner_id=doc.owner_id,
+        details={"ip": _client_ip()},
+    )
+    db.session.commit()
+    return jsonify({"document": doc.to_dict(include_share_count=True), "message": f'"{doc.title}" restored to your Vault'}), 200
+
+
+@documents_bp.route("/trash", methods=["DELETE"])
+@require_auth
+def empty_trash():
+    user = g.current_user
+    trashed = (
+        Document.query.filter_by(owner_id=user.id)
+        .filter(Document.trashed_at.isnot(None))
+        .all()
+    )
+    files_to_delete = []
+    deleted_count = 0
+    for doc in trashed:
+        files_to_delete.append(doc.storage_filename)
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="DELETE",
+            document_id=doc.id,
+            document_title=doc.title,
+            document_owner_id=doc.owner_id,
+            details={"via": "empty_trash", "ip": _client_ip()},
+        )
+        db.session.delete(doc)
+        deleted_count += 1
+
+    db.session.commit()
+    for fname in files_to_delete:
+        delete_stored_file(fname)
+
+    return jsonify({"deleted_count": deleted_count, "message": "Trash Bin emptied permanently"}), 200

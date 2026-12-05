@@ -150,6 +150,14 @@ export default function App() {
             }
           />
           <Route
+            path="/trash"
+            element={
+              <ProtectedRoute>
+                <VaultPage trashMode />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/shared"
             element={
               <ProtectedRoute>

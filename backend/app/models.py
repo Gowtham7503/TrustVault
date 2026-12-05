@@ -115,7 +115,7 @@ class Folder(db.Model):
         }
         if include_counts:
             data["folder_count"] = self.children.count()
-            data["file_count"] = self.documents.count()
+            data["file_count"] = self.documents.filter(Document.trashed_at.is_(None)).count()
         return data
 
 
@@ -146,6 +146,7 @@ class Document(db.Model):
     encryption_iv = db.Column(db.String(64), nullable=True)
     owner_wrapped_dek = db.Column(db.Text, nullable=True)
     plaintext_sha256 = db.Column(db.String(64), nullable=True)
+    trashed_at = db.Column(db.DateTime(timezone=True), nullable=True, index=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = db.Column(
         db.DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
@@ -187,6 +188,7 @@ class Document(db.Model):
             "encryption_iv": self.encryption_iv,
             "owner_wrapped_dek": self.owner_wrapped_dek,
             "plaintext_sha256": self.plaintext_sha256,
+            "trashed_at": self.trashed_at.isoformat() if self.trashed_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
