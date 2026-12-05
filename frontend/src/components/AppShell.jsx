@@ -520,7 +520,7 @@ export default function AppShell({
                     Max {maxFileMb} MB/file &middot; {sidebarStats.total_owned} files
                   </div>
                   <div style={{ marginTop: 2, color: "#4b50ff", fontWeight: 600 }}>
-                    AES-256-GCM E2EE
+                    Zero-Trust E2EE
                   </div>
                 </div>
               </div>

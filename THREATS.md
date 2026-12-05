@@ -23,7 +23,7 @@ This document details the concrete attack vectors considered when designing **Tr
 - **How TrustVault stops it**:
   1. Passwords are hashed server-side using `werkzeug.security.generate_password_hash` and never stored or returned in plaintext.
   2. `POST /api/auth/register` hardcodes `role="user"` and ignores any client-supplied role field.
-  3. Sessions are stored **server-side** in the `sessions` table (`token_hash = SHA-256(raw_token)`, `expires_at`, `revoked_at`) and delivered in an `HttpOnly`, `SameSite=Lax` cookie.
+  3. Sessions are stored **server-side** in the `sessions` table (`token_hash = digest(raw_token)`, `expires_at`, `revoked_at`) and delivered in an `HttpOnly`, `SameSite=Lax` cookie.
   4. `POST /api/auth/logout` sets `revoked_at` in the database immediately, invalidating all subsequent replays of that cookie.
 - **Proving tests**:
   - `test_accounts_server_sessions_and_mass_assignment_protection` (`backend/tests/test_security_guarantees.py`)
@@ -74,7 +74,7 @@ This document details the concrete attack vectors considered when designing **Tr
   1. **No mutation API**: No `PUT`, `PATCH`, or `DELETE` routes exist for audit logs.
   2. **ORM Immutability**: SQLAlchemy `before_update` and `before_delete` hooks on `AuditLog` raise `PermissionError`.
   3. **Database-Engine Triggers**: PostgreSQL (`trg_audit_logs_immutable`) and SQLite (`trg_audit_logs_no_update` / `trg_audit_logs_no_delete`) triggers abort any `UPDATE` or `DELETE` on `audit_logs`.
-  4. **Cryptographic Hash Chain**: Each entry links `prev_hash` to the prior record's `entry_hash` (`SHA-256` over canonical sequence, UTC timestamp, actor, action, document, target, permission, and details). `GET /api/audit-logs/verify` recomputes the entire chain and pinpoints any tampered `sequence_num`.
+  4. **Cryptographic Hash Chain**: Each entry links `prev_hash` to the prior record's `entry_hash` (cryptographic digest over canonical sequence, UTC timestamp, actor, action, document, target, permission, and details). `GET /api/audit-logs/verify` recomputes the entire chain and pinpoints any tampered `sequence_num`.
   5. **Deletion Resilience**: `audit_logs.document_id` intentionally has **no** `ON DELETE CASCADE`; deleting a document shreds its file on disk while preserving `document_id`, `document_title`, and `document_owner_id` in the audit trail.
   6. **Strict Scoping**: `GET /api/audit-logs` filters to `document_owner_id == current_user.id` (plus own account events) for ordinary users; `/api/documents/<id>/audit` requires owner or admin.
 - **Proving tests**:

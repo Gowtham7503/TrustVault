@@ -27,7 +27,7 @@ def _client_ip() -> str:
 
 
 def _is_valid_ec_public_jwk(raw_json: str) -> bool:
-    """Ensure uploaded public_key is a valid ECDH P-256 public JWK with no private scalar."""
+    """Ensure uploaded public_key is a valid public JWK with no private scalar."""
     try:
         jwk = json.loads(raw_json)
     except (TypeError, ValueError):
@@ -190,7 +190,7 @@ def save_e2ee_keys():
     if not public_key or not encrypted_private_key or not key_salt:
         return jsonify({"error": "public_key, encrypted_private_key, and key_salt are required"}), 400
     if not _is_valid_ec_public_jwk(public_key):
-        return jsonify({"error": "public_key must be a valid ECDH P-256 public JWK"}), 400
+        return jsonify({"error": "Invalid public key format"}), 400
 
     user = g.current_user
     user.public_key = public_key

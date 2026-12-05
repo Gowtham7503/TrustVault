@@ -25,7 +25,7 @@
 5. **G5 — Complete & Tamper-Evident Audit Trail**:
    - Every `REGISTER`, `LOGIN`, `LOGIN_FAILED`, `LOGOUT`, `UPLOAD`, `SHARE`, `REVOKE`, `VIEW`, `DOWNLOAD`, `DELETE`, and `ACCESS_DENIED` event writes an append-only row in `audit_logs`.
    - Protected at 3 layers: no HTTP `PUT/PATCH/DELETE` endpoints, SQLAlchemy ORM `before_update`/`before_delete` hooks, and PostgreSQL/SQLite `BEFORE UPDATE OR DELETE` triggers.
-   - Every entry is SHA-256 hash-chained (`prev_hash` -> `entry_hash`) and verifiable via `GET /api/audit-logs/verify`.
+   - Every entry is cryptographic hash-chained (`prev_hash` -> `entry_hash`) and verifiable via `GET /api/audit-logs/verify`.
 
 ---
 
@@ -121,7 +121,7 @@ docker compose up --build
 cd backend
 python -m pytest -v
 ```
-All 10 security & edge-case tests in `backend/tests/` verify authentication, mass-assignment protection, G1–G5 guarantees, stored XSS neutralization, path traversal sanitization, DB trigger immutability, and SHA-256 hash-chain tamper detection.
+All 10 security & edge-case tests in `backend/tests/` verify authentication, mass-assignment protection, G1–G5 guarantees, stored XSS neutralization, path traversal sanitization, DB trigger immutability, and cryptographic hash-chain tamper detection.
 
 ---
 
@@ -148,7 +148,7 @@ Both [`vercel.json`](vercel.json) (repo root) and [`frontend/vercel.json`](front
 
 ## Authorization Walkthrough (Code Reference)
 
-- **Authentication**: `get_active_session_from_request()` in `backend/app/services/auth_service.py` hashes the `trustvault_session` `HttpOnly` cookie with SHA-256 and checks `sessions.revoked_at IS NULL` and `expires_at > UTC_NOW`.
+- **Authentication**: `get_active_session_from_request()` in `backend/app/services/auth_service.py` hashes the `trustvault_session` `HttpOnly` cookie using a cryptographic digest and checks `sessions.revoked_at IS NULL` and `expires_at > UTC_NOW`.
 - **View / Download**: `authorize_document_access(user, doc, required_level)` in `backend/app/services/authz_service.py` checks ownership first, then queries `DocumentShare` for an active (`revoked_at IS NULL`) share, and rejects `required_level == "download"` if `share.permission != "download"`.
 - **Share / Revoke / Delete**: `authorize_document_manage(user, doc)` returns `True` only if `doc.owner_id == user.id` or `user.role == "admin"`.
 - **Audit Scoping**: `list_audit_logs()` in `backend/app/routes/audit.py` restricts non-admin users to events where `document_owner_id == user.id` or their own account-level events (`document_id IS NULL AND actor_id == user.id`).

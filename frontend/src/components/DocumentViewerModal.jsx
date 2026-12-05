@@ -280,7 +280,7 @@ export default function DocumentViewerModal({
                 <>
                   <span>&bull;</span>
                   <span style={{ color: "#059669", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 3 }}>
-                    <ShieldCheck size={12} /> AES-256-GCM E2EE
+                    <ShieldCheck size={12} /> End-to-End Encrypted
                   </span>
                 </>
               )}

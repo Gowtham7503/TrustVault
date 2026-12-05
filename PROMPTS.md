@@ -360,6 +360,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. Removed unused non-functional Alembic boilerplate files (`backend/alembic.ini` and `backend/migrations/env.py`) and removed unused `alembic==1.14.1` from [requirements.txt](backend/requirements.txt) while preserving `backend/migrations/versions/001_initial_postgresql.sql` used by [db_migrate.py](backend/app/db_migrate.py).
   2. Updated [README.md](README.md) to reflect SQL-only migrations and cleared local `.pytest_cache` / `__pycache__` directories.
 
+### Prompt 52
+> *"don't expose our cryptography algorithm anywhere"*
+
+- **What we changed**:
+  1. Removed exposed algorithm labels from visible UI copy, badges, notices, table headers, and client error messages across [AppShell.jsx](frontend/src/components/AppShell.jsx), [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx), [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), [LandingPage.jsx](frontend/src/pages/LandingPage.jsx), [AuditPage.jsx](frontend/src/pages/AuditPage.jsx), and [e2ee.js](frontend/src/utils/e2ee.js).
+  2. Stopped serializing `encryption_alg` in `Document.to_dict()` ([models.py](backend/app/models.py)), replaced specific cipher/curve names in backend defaults/errors ([documents.py](backend/app/routes/documents.py), [auth.py](backend/app/routes/auth.py)), scrubbed specific algorithm names from [README.md](README.md) & [THREATS.md](THREATS.md), and updated [test_e2ee.py](backend/tests/test_e2ee.py) to assert `encryption_alg` is omitted from API document payloads.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

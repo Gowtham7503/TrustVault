@@ -178,7 +178,7 @@ export default function AuditPage() {
                 <th>Action</th>
                 <th>Document</th>
                 <th>Target / Permission</th>
-                <th>SHA-256 Chain</th>
+                <th>Integrity Chain</th>
               </tr>
             </thead>
             <tbody>

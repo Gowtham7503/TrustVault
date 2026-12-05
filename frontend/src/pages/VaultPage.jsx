@@ -460,7 +460,6 @@ export default function VaultPage() {
           formData.append("original_filename", file.name);
           formData.append("mime_type", file.type || "application/octet-stream");
           formData.append("is_e2ee", "true");
-          formData.append("encryption_alg", "AES-256-GCM");
           formData.append("encryption_iv", ivB64);
           formData.append("owner_wrapped_dek", ownerWrappedDek);
           formData.append("plaintext_sha256", plaintextSha256);
@@ -484,8 +483,8 @@ export default function VaultPage() {
       if (uploadedCount > 0) {
         setNotice(
           uploadedCount === 1 && files.length === 1
-            ? `"${customTitle.trim() || files[0].name}" encrypted with unique AES-256-GCM DEK and stored privately.`
-            : `${uploadedCount} of ${files.length} files encrypted with unique AES-256-GCM DEKs and stored privately.`
+            ? `"${customTitle.trim() || files[0].name}" encrypted locally and stored privately.`
+            : `${uploadedCount} of ${files.length} files encrypted locally and stored privately.`
         );
         await fetchHierarchy();
       }

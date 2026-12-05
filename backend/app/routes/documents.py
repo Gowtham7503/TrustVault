@@ -120,7 +120,7 @@ def upload_document():
             delete_stored_file(storage_filename)
             return jsonify({"error": "E2EE uploads require encryption_iv and owner_wrapped_dek"}), 400
         if not encryption_alg:
-            encryption_alg = "AES-256-GCM"
+            encryption_alg = "E2EE"
 
     raw_original = (request.form.get("original_filename") or "").strip()
     display_filename = sanitize_display_filename(raw_original) if raw_original else sanitized_name

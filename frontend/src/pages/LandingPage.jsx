@@ -290,7 +290,7 @@ export default function LandingPage() {
                 UNIFIED VAULT WITH POSTGRESQL AUDIT TRAIL
               </h3>
               <p className="bento-card-copy">
-                Centralize confidential files and enforce append-only SHA-256 audit
+                Centralize confidential files and enforce append-only cryptographic audit
                 chains backed by PostgreSQL triggers.
               </p>
             </div>
@@ -365,7 +365,7 @@ export default function LandingPage() {
             </div>
             <p className="pillar-copy">
               Your audit records are stored on append-only PostgreSQL tables protected
-              by triggers and SHA-256 hash chains.
+              by triggers and cryptographic hash chains.
             </p>
           </div>
         </div>

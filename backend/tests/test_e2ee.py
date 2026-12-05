@@ -67,8 +67,8 @@ def test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing(app):
     )
     assert bad_up.status_code == 400
 
-    # Alice encrypts original PDF locally with AES-256-GCM + unique DEK and uploads ciphertext
-    ciphertext_bytes = b"\x9f\x02\xab\x11ENCRYPTED_AES_256_GCM_PAYLOAD"
+    # Alice encrypts original PDF locally with unique DEK and uploads ciphertext
+    ciphertext_bytes = b"\x9f\x02\xab\x11ENCRYPTED_PAYLOAD"
     up_res = alice.post(
         "/api/documents",
         data={
@@ -76,7 +76,6 @@ def test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing(app):
             "original_filename": "board-financials.pdf",
             "mime_type": "application/pdf",
             "is_e2ee": "true",
-            "encryption_alg": "AES-256-GCM",
             "encryption_iv": "random12byteiv==",
             "owner_wrapped_dek": '{"iv":"wiv","ct":"wrapped_unique_dek_owner"}',
             "plaintext_sha256": "a" * 64,
@@ -87,7 +86,7 @@ def test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing(app):
     assert up_res.status_code == 201, up_res.get_json()
     doc = up_res.get_json()["document"]
     assert doc["is_e2ee"] is True
-    assert doc["encryption_alg"] == "AES-256-GCM"
+    assert "encryption_alg" not in doc
     assert doc["original_filename"] == "board-financials.pdf"
     assert doc["mime_type"] == "application/pdf"
 

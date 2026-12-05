@@ -184,7 +184,6 @@ class Document(db.Model):
             "size_bytes": self.size_bytes,
             "sha256_checksum": self.sha256_checksum,
             "is_e2ee": bool(self.is_e2ee),
-            "encryption_alg": self.encryption_alg,
             "encryption_iv": self.encryption_iv,
             "owner_wrapped_dek": self.owner_wrapped_dek,
             "plaintext_sha256": self.plaintext_sha256,
