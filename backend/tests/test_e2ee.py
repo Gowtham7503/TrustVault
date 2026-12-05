@@ -27,6 +27,17 @@ def test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing(app):
     bob, user_b = register_user(app, "bob-e2ee@example.com", full_name="Bob E2EE")
     assert user_b["has_e2ee_keys"] is False
 
+    # Uploading a JWK containing a private scalar 'd' into public_key must be rejected
+    bad_keys = bob.put(
+        "/api/auth/keys",
+        json={
+            "public_key": '{"kty":"EC","crv":"P-256","x":"bx","y":"by","d":"LEAKED"}',
+            "encrypted_private_key": '{"iv":"iv2","ct":"wrapped_pk_b"}',
+            "key_salt": "c2FsdDI=",
+        },
+    )
+    assert bad_keys.status_code == 400
+
     put_keys = bob.put(
         "/api/auth/keys",
         json={
@@ -92,6 +103,11 @@ def test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing(app):
     assert view_res.mimetype == "application/octet-stream"
     assert view_res.data == ciphertext_bytes
 
+    dl_res = alice.get(f"/api/documents/{doc['id']}/download")
+    assert dl_res.status_code == 200
+    assert dl_res.mimetype == "application/octet-stream"
+    assert dl_res.data == ciphertext_bytes
+
     # Sharing an E2EE document without wrapped DEK fails cleanly
     bad_share = alice.post(
         f"/api/documents/{doc['id']}/shares",
@@ -128,6 +144,11 @@ def test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing(app):
     token = link_res.get_json()["link"]["link_token"]
 
     resolved = bob.get(f"/api/shares/{token}").get_json()["document"]
+    assert "owner_wrapped_dek" not in resolved
     assert resolved["is_e2ee"] is True
     assert resolved["encrypted_dek"] == '{"iv":"liv","ct":"wrapped_unique_dek_for_link"}'
     assert resolved["permission"] == "view"
+
+    bob_meta = bob.get(f"/api/documents/{doc['id']}").get_json()["document"]
+    assert "owner_wrapped_dek" not in bob_meta
+    assert bob_meta["encrypted_dek"] == '{"iv":"siv","ct":"wrapped_unique_dek_for_bob"}'

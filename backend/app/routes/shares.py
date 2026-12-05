@@ -462,6 +462,7 @@ def resolve_share_token(share_token: str):
         return jsonify({"error": "Share link is revoked or unauthorized"}), 403
 
     payload = doc.to_dict()
+    payload.pop("owner_wrapped_dek", None)
     payload["permission"] = effective_perm
     payload["share_token"] = share_token
     if token_obj is not None:
@@ -557,9 +558,10 @@ def download_via_share_token(share_token: str):
         )
         return jsonify({"error": "Download permission denied"}), 403
 
+    dl_mime = "application/octet-stream" if doc.is_e2ee else (doc.mime_type or "application/octet-stream")
     resp = build_stored_file_response(
         doc.storage_filename,
-        mimetype=doc.mime_type or "application/octet-stream",
+        mimetype=dl_mime,
         as_attachment=True,
         download_name=doc.original_filename,
     )

@@ -97,10 +97,12 @@ def upload_document():
             owner_id=user.id,
             content_type=file_storage.mimetype or "application/octet-stream",
         )
-    except (FileTooLargeError, StorageQuotaExceededError) as exc:
-        return jsonify({"error": "Storage limit exceeded"}), 413
-    except ValueError as exc:
-        return jsonify({"error": "invalid upload data"}), 400
+    except FileTooLargeError:
+        return jsonify({"error": "Each file must be 10 MB or smaller"}), 413
+    except StorageQuotaExceededError:
+        return jsonify({"error": "Storage limit exceeded (100 MB max per user)"}), 413
+    except ValueError:
+        return jsonify({"error": "Invalid upload data"}), 400
 
     if size_bytes == 0:
         if storage_filename:
@@ -191,6 +193,11 @@ def get_document_metadata(doc_id: str):
         return jsonify({"error": "You are not authorized to access this document"}), 403
 
     payload = doc.to_dict(include_share_count=(doc.owner_id == user.id or user.role == "admin"))
+    if doc.owner_id != user.id:
+        payload.pop("owner_wrapped_dek", None)
+    if decision.share is not None:
+        payload["encrypted_dek"] = decision.share.encrypted_dek
+        payload["key_sender_public_key"] = decision.share.key_sender_public_key
     payload["effective_permission"] = (
         decision.effective_permission if decision.allowed else "admin_oversight"
     )
@@ -303,9 +310,10 @@ def download_document(doc_id: str):
         )
         return jsonify({"error": "Download permission denied"}), 403
 
+    dl_mime = "application/octet-stream" if doc.is_e2ee else (doc.mime_type or "application/octet-stream")
     resp = build_stored_file_response(
         doc.storage_filename,
-        mimetype=doc.mime_type or "application/octet-stream",
+        mimetype=dl_mime,
         as_attachment=True,
         download_name=doc.original_filename,
     )

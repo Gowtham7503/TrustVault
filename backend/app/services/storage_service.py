@@ -1,6 +1,7 @@
 import hashlib
 import mimetypes
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -100,12 +101,16 @@ def sanitize_display_filename(raw_filename: str) -> str:
     return cleaned if cleaned else "document"
 
 
+_SAFE_MIME_RE = re.compile(r"^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$", re.IGNORECASE)
+
+
 def infer_mime_type(filename: str, provided_mime: str) -> str:
     guessed, _ = mimetypes.guess_type(filename)
     if guessed:
         return guessed
-    if provided_mime and provided_mime != "application/octet-stream":
-        return provided_mime[:120]
+    cleaned = (provided_mime or "").split(";", 1)[0].strip().lower()
+    if cleaned and cleaned != "application/octet-stream" and _SAFE_MIME_RE.match(cleaned):
+        return cleaned[:120]
     return "application/octet-stream"
 
 

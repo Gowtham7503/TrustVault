@@ -322,6 +322,16 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we fixed**: Hardened `serve_spa` inside [__init__.py](backend/app/__init__.py) by canonicalizing `dist_dir_abs = os.path.abspath(...)` and `candidate_abs = os.path.abspath(os.path.join(dist_dir_abs, path))`, enforcing containment via `os.path.commonpath([dist_dir_abs, candidate_abs]) == dist_dir_abs` (rejecting traversal with `404`), serving `safe_rel_path = os.path.relpath(candidate_abs, dist_dir_abs)`, resolving `index.html` from `dist_dir_abs`, and adding `test_serve_spa_blocks_path_traversal` in [test_edge_cases.py](backend/tests/test_edge_cases.py).
 
+### Prompt 47
+> `"check out all the security vulnerabulities"`
+
+- **Full-repo security review & hardening fixes**:
+  1. **MIME Header Injection Guard**: Validated `provided_mime` against `^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$` in [storage_service.py](backend/app/services/storage_service.py) before storing/returning `Content-Type`.
+  2. **ECDH Public JWK Validation**: Added `_validate_ec_public_jwk` in [auth.py](backend/app/routes/auth.py) and client-side peer JWK validation in [e2ee.js](frontend/src/utils/e2ee.js) (`kty === "EC"`, `crv === "P-256"`, rejecting any private `"d"` parameter).
+  3. **E2EE Ciphertext Download Header & Wrapped-DEK Scoping**: Updated `download_document` ([documents.py](backend/app/routes/documents.py)) and `download_via_share_token` ([shares.py](backend/app/routes/shares.py)) to serve `application/octet-stream` for `is_e2ee` blobs, and stripped `owner_wrapped_dek` from non-owner `get_document_metadata` responses.
+  4. **Default SPA CSP Header**: Added `Content-Security-Policy` via `setdefault` inside [__init__.py](backend/app/__init__.py) for `SERVE_FRONTEND=true` deployments without overriding `/view`'s sandbox CSP.
+  5. Verified Python (`pip check`) and frontend (`npm audit --omit=dev`) dependencies and added regression tests in [test_e2ee.py](backend/tests/test_e2ee.py).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

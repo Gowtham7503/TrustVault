@@ -70,6 +70,9 @@ async function derivePasswordKek(password, saltBytes) {
 
 async function deriveEcdhAesKey(myPrivateKey, peerPublicKeyJson) {
   const peerJwk = typeof peerPublicKeyJson === "string" ? JSON.parse(peerPublicKeyJson) : peerPublicKeyJson;
+  if (!peerJwk || peerJwk.kty !== "EC" || peerJwk.crv !== "P-256" || peerJwk.d) {
+    throw new Error("Invalid ECDH public key.");
+  }
   const peerPub = await crypto.subtle.importKey(
     "jwk",
     peerJwk,
