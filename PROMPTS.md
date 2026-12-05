@@ -375,6 +375,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   2. **Key Creation UI**: Updated [ShareModal.jsx](frontend/src/components/ShareModal.jsx) so creating a Share Link or granting access by email generates a readable `TVK-XXXX-...` Share Access Key shown in a dedicated copy card without touching Web Storage.
   3. **Zero-Password Unlock Flow**: Updated [App.jsx](frontend/src/App.jsx) so `/shared/:token` routes bypass `VaultUnlockGate` instead of prompting for the account password, and added Share Access Key prompts in [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx) and [SharedPage.jsx](frontend/src/pages/SharedPage.jsx) that verify the typed key locally before opening or downloading the file.
 
+### Prompt 54 & 55
+> *"give two options first one only link and 2nd only key. don't mix both"*
+> *"remove share link access key buttons section after creating the link"*
+
+- **What we changed**:
+  1. Separated [ShareModal.jsx](frontend/src/components/ShareModal.jsx) into two clean, unmixed options: **Option 1 — Only Link** (creates `#k=...` link URLs directly with no access key box or key buttons) and **Option 2 — Only Key** (generates `TVK-XXXX-...` access keys for recipients to open from `Shared With Me` with no link URL buttons).
+  2. Updated [App.jsx](frontend/src/App.jsx) so `/shared` also bypasses `VaultUnlockGate` for key-protected shared documents.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

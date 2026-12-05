@@ -116,9 +116,9 @@ function ProtectedRoute({ children }) {
     return <Navigate to={`/login?next=${next}`} replace />;
   }
 
-  const isSharedLinkRoute = location.pathname.startsWith("/shared/");
+  const isSharedRoute = location.pathname === "/shared" || location.pathname.startsWith("/shared/");
 
-  if (e2eeNeedsUnlock && !isSharedLinkRoute) {
+  if (e2eeNeedsUnlock && !isSharedRoute) {
     return <VaultUnlockGate />;
   }
 
