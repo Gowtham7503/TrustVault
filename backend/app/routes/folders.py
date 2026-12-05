@@ -3,7 +3,7 @@ from urllib.parse import unquote
 from flask import Blueprint, g, jsonify, request
 from sqlalchemy import func, or_
 from ..extensions import db
-from ..models import Document, DocumentShare, DocumentShareLink, Folder
+from ..models import Document, DocumentShare, DocumentShareLink, Folder, VaultSavedShare
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import require_auth
 from ..services.storage_service import delete_stored_file, get_user_storage_summary
@@ -107,6 +107,53 @@ def _browse_folder_response(user, current_folder):
     path_segments = [c["name"] for c in breadcrumbs[1:]]
     storage_summary = get_user_storage_summary(user.id)
 
+    saved_rows = (
+        VaultSavedShare.query.filter_by(user_id=user.id)
+        .order_by(VaultSavedShare.created_at.desc())
+        .all()
+    )
+    saved_vault_items = []
+    for item in saved_rows:
+        doc = item.document
+        if not doc:
+            continue
+        share = item.share
+        link = item.share_link
+        if share and share.revoked_at is None and share.shared_with_user_id == user.id:
+            payload = doc.to_dict()
+            payload.pop("owner_wrapped_dek", None)
+            payload.update(
+                {
+                    "shortcut_id": item.id,
+                    "is_shortcut": True,
+                    "shortcut_folder_id": item.folder_id,
+                    "permission": share.permission,
+                    "share_id": share.id,
+                    "share_token": share.share_token,
+                    "encrypted_dek": share.encrypted_dek,
+                    "key_sender_public_key": share.key_sender_public_key,
+                }
+            )
+            saved_vault_items.append(payload)
+        elif link and link.is_active:
+            payload = doc.to_dict()
+            payload.pop("owner_wrapped_dek", None)
+            payload.update(
+                {
+                    "shortcut_id": item.id,
+                    "is_shortcut": True,
+                    "shortcut_folder_id": item.folder_id,
+                    "permission": link.permission,
+                    "share_token": link.link_token,
+                    "encrypted_dek": link.encrypted_dek,
+                }
+            )
+            saved_vault_items.append(payload)
+
+    folder_shortcuts = [
+        item for item in saved_vault_items if item.get("shortcut_folder_id") == folder_id
+    ]
+
     return jsonify(
         {
             "current_folder": current_folder.to_dict(include_counts=True)
@@ -123,6 +170,8 @@ def _browse_folder_response(user, current_folder):
                 )
                 for d in docs_in_folder
             ],
+            "shared_vault_items": folder_shortcuts,
+            "all_shared_vault_items": saved_vault_items,
             "all_folders": [f.to_dict() for f in all_owner_folders],
             "all_documents": [
                 d.to_dict(

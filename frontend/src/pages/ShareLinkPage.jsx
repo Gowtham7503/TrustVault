@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { Download, Eye, KeyRound, Lock, ShieldAlert } from "lucide-react";
+import { Download, Eye, FolderPlus, KeyRound, Lock, ShieldAlert } from "lucide-react";
 import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
@@ -10,6 +10,7 @@ import {
   extractShareSecretFromHash,
   isAccessKeyProtectedDoc,
   verifyDocumentAccessKey,
+  wrapDekForOwnerCopy,
 } from "../utils/e2ee";
 
 export default function ShareLinkPage() {
@@ -20,6 +21,8 @@ export default function ShareLinkPage() {
 
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [savingToVault, setSavingToVault] = useState(false);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -96,6 +99,31 @@ export default function ShareLinkPage() {
     }
   };
 
+  const handleAddToVault = async () => {
+    if (!doc) return;
+    setError("");
+    setNotice("");
+    setSavingToVault(true);
+    try {
+      let ownerWrappedDek = null;
+      if (doc.is_e2ee && canDownload) {
+        ownerWrappedDek = await wrapDekForOwnerCopy(doc, {
+          privateKey,
+          userPublicKey: user?.public_key,
+          linkSecret: effectiveSecret,
+        });
+      }
+      const res = await api.saveShareTokenToVault(token, {
+        ...(ownerWrappedDek ? { owner_wrapped_dek: ownerWrappedDek } : {}),
+      });
+      setNotice(res.message || `"${doc.title}" added to your vault.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingToVault(false);
+    }
+  };
+
   return (
     <AppShell>
       <div className="page-header" style={{ padding: "20px 24px 0" }}>
@@ -125,6 +153,12 @@ export default function ShareLinkPage() {
               <div style={{ fontWeight: 500, marginTop: 2 }}>{error}</div>
             </div>
           </div>
+        </div>
+      )}
+
+      {notice && (
+        <div className="alert alert-success" style={{ marginBottom: 14 }}>
+          <span>{notice}</span>
         </div>
       )}
 
@@ -201,6 +235,15 @@ export default function ShareLinkPage() {
             >
               <Eye size={14} />
               Open Secure Viewer
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleAddToVault}
+              disabled={savingToVault}
+            >
+              <FolderPlus size={14} />
+              {savingToVault ? "Saving..." : "Add to My Vault"}
             </button>
             {canDownload ? (
               <button

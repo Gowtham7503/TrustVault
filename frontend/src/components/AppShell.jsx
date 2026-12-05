@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
+  Bell,
   Camera,
   Cloud,
   FileText,
@@ -66,6 +67,53 @@ export default function AppShell({
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState("");
+
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadNotifications = React.useCallback(async () => {
+    if (!user) return;
+    try {
+      const data = await api.listNotifications();
+      setNotifications(data.notifications || []);
+      setUnreadCount(data.unread_count || 0);
+    } catch {
+      // Ignore transient polling failures
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 30000);
+    return () => clearInterval(timer);
+  }, [user, loadNotifications]);
+
+  const handleOpenNotification = async (notif) => {
+    try {
+      if (!notif.is_read) {
+        await api.markNotificationRead(notif.id);
+      }
+    } catch {
+      // Ignore mark-read errors and proceed
+    }
+    setProfileOpen(false);
+    await loadNotifications();
+    if (notif.document_id) {
+      navigate(`/shared?doc=${encodeURIComponent(notif.document_id)}`);
+    } else {
+      navigate("/shared");
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await api.markAllNotificationsRead();
+      await loadNotifications();
+    } catch {
+      // Ignore
+    }
+  };
 
   const openSessionsModal = async () => {
     setProfileOpen(false);
@@ -287,10 +335,19 @@ export default function AppShell({
           <button
             type="button"
             className={`profile-avatar-btn ${profileOpen ? "active" : ""}`}
-            onClick={() => setProfileOpen((open) => !open)}
+            style={{ position: "relative" }}
+            onClick={() => {
+              const next = !profileOpen;
+              setProfileOpen(next);
+              if (next) loadNotifications();
+            }}
             aria-haspopup="menu"
             aria-expanded={profileOpen}
-            title={user?.full_name || user?.email || "Account menu"}
+            title={
+              unreadCount > 0
+                ? `${user?.full_name || user?.email || "Account menu"} (${unreadCount} unread shared notification${unreadCount === 1 ? "" : "s"})`
+                : user?.full_name || user?.email || "Account menu"
+            }
           >
             {avatarSrc ? (
               <img
@@ -301,6 +358,28 @@ export default function AppShell({
             ) : (
               <span className="profile-person-svg">
                 <DefaultPersonSvg size={20} />
+              </span>
+            )}
+            {unreadCount > 0 && (
+              <span
+                style={{
+                  position: "absolute",
+                  top: -4,
+                  right: -4,
+                  minWidth: 18,
+                  height: 18,
+                  padding: "0 5px",
+                  borderRadius: 999,
+                  background: "#ef4444",
+                  color: "#ffffff",
+                  fontSize: "0.68rem",
+                  fontWeight: 700,
+                  lineHeight: "18px",
+                  textAlign: "center",
+                  boxShadow: "0 0 0 2px #ffffff",
+                }}
+              >
+                {unreadCount > 9 ? "9+" : unreadCount}
               </span>
             )}
           </button>
@@ -384,9 +463,26 @@ export default function AppShell({
                   to="/shared"
                   onClick={() => setProfileOpen(false)}
                   className={({ isActive }) => `profile-nav-item ${isActive ? "active" : ""}`}
+                  style={{ justifyContent: "space-between" }}
                 >
-                  <Share2 size={16} />
-                  <span>Shared With Me</span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                    <Share2 size={16} />
+                    <span>Shared With Me</span>
+                  </span>
+                  {unreadCount > 0 && (
+                    <span
+                      style={{
+                        background: "#eef2ff",
+                        color: "#4338ca",
+                        borderRadius: 999,
+                        padding: "1px 7px",
+                        fontSize: "0.7rem",
+                        fontWeight: 700,
+                      }}
+                    >
+                      {unreadCount} new
+                    </span>
+                  )}
                 </NavLink>
                 <NavLink
                   to="/audit"
@@ -397,6 +493,76 @@ export default function AppShell({
                   <span>Audit Trail</span>
                 </NavLink>
               </nav>
+
+              <div className="profile-overlay-divider" />
+
+              <div style={{ padding: "2px 2px 6px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    fontSize: "0.74rem",
+                    fontWeight: 700,
+                    color: "#64748b",
+                    textTransform: "uppercase",
+                    padding: "4px 6px",
+                  }}
+                >
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <Bell size={12} />
+                    Notifications
+                  </span>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "#4b50ff",
+                        fontSize: "0.72rem",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                </div>
+                {notifications.length === 0 ? (
+                  <div style={{ fontSize: "0.76rem", color: "#94a3b8", padding: "4px 6px" }}>
+                    No shared file alerts yet.
+                  </div>
+                ) : (
+                  <div style={{ display: "grid", gap: 4, maxHeight: 150, overflowY: "auto", padding: "2px 0" }}>
+                    {notifications.slice(0, 5).map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => handleOpenNotification(n)}
+                        style={{
+                          textAlign: "left",
+                          padding: "7px 8px",
+                          borderRadius: 8,
+                          border: "1px solid #e2e8f0",
+                          background: n.is_read ? "#ffffff" : "#eef2ff",
+                          cursor: "pointer",
+                          width: "100%",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.76rem", fontWeight: n.is_read ? 500 : 700, color: "#0f172a", lineHeight: 1.3 }}>
+                          {n.message}
+                        </div>
+                        <div style={{ fontSize: "0.68rem", color: "#64748b", marginTop: 2 }}>
+                          {n.is_active_share ? "Click to open in Shared With Me" : "Access revoked"}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <div className="profile-overlay-divider" />
 

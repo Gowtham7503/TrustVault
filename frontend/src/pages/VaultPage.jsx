@@ -154,6 +154,8 @@ export default function VaultPage() {
   const [documents, setDocuments] = useState([]);
   const [allFolders, setAllFolders] = useState([]);
   const [allDocuments, setAllDocuments] = useState([]);
+  const [sharedShortcuts, setSharedShortcuts] = useState([]);
+  const [allSharedShortcuts, setAllSharedShortcuts] = useState([]);
   const [collapsedMap, setCollapsedMap] = useState({});
   const [stats, setStats] = useState({
     total_owned: 0,
@@ -240,6 +242,8 @@ export default function VaultPage() {
         setDocuments(data.documents);
         setAllFolders(data.all_folders);
         setAllDocuments(data.all_documents || []);
+        setSharedShortcuts(data.shared_vault_items || []);
+        setAllSharedShortcuts(data.all_shared_vault_items || []);
         setStats(data.stats);
         setSelectedItem(null);
       } catch (err) {
@@ -334,6 +338,28 @@ export default function VaultPage() {
         searchPath: d.folder_id ? folderPathMap.get(d.folder_id) || "Folder" : "My Vault",
       }));
   }, [documents, allDocuments, folderPathMap, searchQuery]);
+
+  const filteredShortcuts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return sharedShortcuts;
+    return allSharedShortcuts.filter(
+      (d) =>
+        d.title.toLowerCase().includes(q) ||
+        d.original_filename.toLowerCase().includes(q)
+    );
+  }, [sharedShortcuts, allSharedShortcuts, searchQuery]);
+
+  const handleRemoveShortcut = async (shortcut) => {
+    setError("");
+    setNotice("");
+    try {
+      await api.removeVaultShortcut(shortcut.shortcut_id);
+      setNotice(`Removed "${shortcut.title}" shortcut from your vault.`);
+      await fetchHierarchy();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   const handleCreateFolder = async (e) => {
     e.preventDefault();
@@ -761,7 +787,7 @@ export default function VaultPage() {
         <div className="drive-scroll-area">
           {loading ? (
             <div className="fm-empty-box">Loading {currentFolderName}...</div>
-          ) : filteredFolders.length === 0 && filteredDocuments.length === 0 ? (
+          ) : filteredFolders.length === 0 && filteredDocuments.length === 0 && filteredShortcuts.length === 0 ? (
             <div className="fm-empty-box">
               <FolderOpen size={38} color="#94a3b8" />
               <div style={{ fontWeight: 700, fontSize: "1.02rem", marginTop: 10 }}>
@@ -893,6 +919,47 @@ export default function VaultPage() {
                     </tr>
                   );
                 })}
+
+                {filteredShortcuts.map((doc) => (
+                  <tr
+                    key={`sc-${doc.shortcut_id}`}
+                    className="drive-row"
+                    onDoubleClick={() => setViewerDoc(doc)}
+                  >
+                    <td>
+                      <div className="drive-name-cell">
+                        <span className="fm-mini-icon fm-mini-icon--file">
+                          <FileText size={15} />
+                        </span>
+                        <div>
+                          <div className="fm-item-name">{doc.title}</div>
+                          <div className="fm-item-sub">
+                            {doc.original_filename} &bull; Shared by {doc.owner_email}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="badge badge-view">Saved Shortcut (View Only)</span>
+                    </td>
+                    <td style={{ color: "#64748b", whiteSpace: "nowrap" }}>
+                      {formatBytes(doc.size_bytes)}
+                    </td>
+                    <td style={{ color: "#64748b", whiteSpace: "nowrap" }}>
+                      {new Date(doc.created_at).toLocaleDateString()}
+                    </td>
+                    <td style={{ textAlign: "right" }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleRemoveShortcut(doc)}
+                        title="Remove shortcut from Vault"
+                      >
+                        <X size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           ) : (
@@ -968,6 +1035,31 @@ export default function VaultPage() {
                   </div>
                 );
               })}
+
+              {filteredShortcuts.map((doc) => (
+                <div
+                  className="doc-card fm-grid-item"
+                  key={`sc-${doc.shortcut_id}`}
+                  onDoubleClick={() => setViewerDoc(doc)}
+                >
+                  <div className="doc-card-top">
+                    <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                      <div className="doc-folder-badge doc-folder-badge--blue">
+                        <FileText size={20} />
+                      </div>
+                      <div>
+                        <h3 className="doc-title">{doc.title}</h3>
+                        <div className="doc-meta">
+                          <span>Shared by {doc.owner_email}</span>
+                          <span>&bull;</span>
+                          <span>{formatBytes(doc.size_bytes)}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <span className="badge badge-view">Saved View-Only</span>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -1242,7 +1334,8 @@ export default function VaultPage() {
       {viewerDoc && (
         <DocumentViewerModal
           doc={viewerDoc}
-          permission="owner"
+          permission={viewerDoc.is_shortcut ? viewerDoc.permission : "owner"}
+          shareToken={viewerDoc.is_shortcut ? viewerDoc.share_token : undefined}
           onClose={() => setViewerDoc(null)}
         />
       )}

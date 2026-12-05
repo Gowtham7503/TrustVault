@@ -341,6 +341,23 @@ export async function wrapDekForRecipient(dekBytes, senderPrivateKey, recipientP
   });
 }
 
+export async function wrapDekForOwnerCopy(doc, { privateKey, userPublicKey, linkSecret = "" }) {
+  if (!doc?.is_e2ee) return null;
+  if (!privateKey || !userPublicKey) {
+    throw new Error("Unlock your vault encryption key before saving an encrypted copy to your vault.");
+  }
+  const dekBytes = await unwrapDocumentDek(doc, {
+    privateKey,
+    userPublicKey,
+    linkSecret,
+  });
+  try {
+    return await wrapDekForRecipient(dekBytes, privateKey, userPublicKey);
+  } finally {
+    dekBytes.fill(0);
+  }
+}
+
 const ACCESS_KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function normalizeAccessKey(rawKey) {

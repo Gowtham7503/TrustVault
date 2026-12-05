@@ -114,11 +114,13 @@ ALTER TABLE IF EXISTS public.documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS public.document_shares ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS public.document_share_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS public.audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.vault_saved_shares ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-        REVOKE ALL ON TABLE public.users, public.sessions, public.folders, public.documents, public.document_shares, public.document_share_links, public.audit_logs FROM anon, authenticated;
+        REVOKE ALL ON TABLE public.users, public.sessions, public.folders, public.documents, public.document_shares, public.document_share_links, public.audit_logs, public.notifications, public.vault_saved_shares FROM anon, authenticated;
     END IF;
 END
 $$;

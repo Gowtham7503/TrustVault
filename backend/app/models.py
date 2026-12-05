@@ -395,3 +395,92 @@ def _prevent_audit_update(mapper, connection, target):
 @event.listens_for(AuditLog, "before_delete")
 def _prevent_audit_delete(mapper, connection, target):
     raise PermissionError("AuditLog entries are strictly append-only and cannot be deleted.")
+
+
+class Notification(db.Model):
+    """Profile notification alerting a user when a file is shared with them."""
+
+    __tablename__ = "notifications"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_uuid)
+    user_id = db.Column(
+        db.String(36),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    actor_email = db.Column(db.String(255), nullable=False)
+    actor_name = db.Column(db.String(120), nullable=True)
+    kind = db.Column(db.String(40), nullable=False, default="FILE_SHARED")
+    document_id = db.Column(db.String(36), nullable=True, index=True)
+    document_title = db.Column(db.String(255), nullable=True)
+    share_id = db.Column(db.String(36), nullable=True, index=True)
+    share_token = db.Column(db.String(64), nullable=True)
+    permission = db.Column(db.String(20), nullable=True)
+    message = db.Column(db.String(255), nullable=False)
+    is_read = db.Column(db.Boolean, nullable=False, default=False, index=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, index=True)
+
+    def to_dict(self, is_active_share: bool = True) -> dict:
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "actor_email": self.actor_email,
+            "actor_name": self.actor_name,
+            "document_id": self.document_id,
+            "document_title": self.document_title,
+            "share_id": self.share_id,
+            "share_token": self.share_token,
+            "permission": self.permission,
+            "message": self.message,
+            "is_read": bool(self.is_read),
+            "is_active_share": is_active_share,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class VaultSavedShare(db.Model):
+    """Live revocable vault reference for view-only shared files pinned to a recipient's Vault."""
+
+    __tablename__ = "vault_saved_shares"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_uuid)
+    user_id = db.Column(
+        db.String(36),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    document_id = db.Column(
+        db.String(36),
+        db.ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    share_id = db.Column(
+        db.String(36),
+        db.ForeignKey("document_shares.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    share_link_id = db.Column(
+        db.String(36),
+        db.ForeignKey("document_share_links.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    folder_id = db.Column(
+        db.String(36),
+        db.ForeignKey("folders.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+
+    __table_args__ = (
+        db.UniqueConstraint("user_id", "document_id", name="uq_vault_saved_user_doc"),
+    )
+
+    document = db.relationship("Document", lazy="joined")
+    share = db.relationship("DocumentShare", lazy="joined")
+    share_link = db.relationship("DocumentShareLink", lazy="joined")

@@ -3,11 +3,28 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from flask import Blueprint, Response, g, jsonify, request
 from ..extensions import db
-from ..models import Document, DocumentShare, DocumentShareLink, User
+from ..models import (
+    Document,
+    DocumentShare,
+    DocumentShareLink,
+    Folder,
+    Notification,
+    User,
+    VaultSavedShare,
+)
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import require_auth
-from ..services.authz_service import VALID_SHARE_PERMISSIONS, authorize_document_manage
-from ..services.storage_service import build_stored_file_response, is_safe_inline_mime
+from ..services.authz_service import (
+    VALID_SHARE_PERMISSIONS,
+    authorize_document_access,
+    authorize_document_manage,
+)
+from ..services.storage_service import (
+    StorageQuotaExceededError,
+    build_stored_file_response,
+    duplicate_stored_file,
+    is_safe_inline_mime,
+)
 
 shares_bp = Blueprint("shares", __name__)
 
@@ -160,6 +177,23 @@ def share_document(doc_id: str):
         permission=permission,
         details=audit_details,
     )
+
+    perm_label = "Can Download" if permission == "download" else "View Only"
+    actor_display = user.full_name or user.email
+    verb = "updated your access to" if existing_active else "shared"
+    notif = Notification(
+        user_id=target_user.id,
+        actor_email=user.email,
+        actor_name=user.full_name,
+        kind="FILE_SHARED",
+        document_id=doc.id,
+        document_title=doc.title,
+        share_id=share_obj.id,
+        share_token=share_obj.share_token,
+        permission=permission,
+        message=f'{actor_display} {verb} "{doc.title}" ({perm_label})',
+    )
+    db.session.add(notif)
     db.session.commit()
 
     return jsonify({"share": share_obj.to_dict()}), status_code
@@ -194,6 +228,11 @@ def revoke_share_by_id(doc_id: str, share_id: str):
 
     share.revoked_at = datetime.now(timezone.utc)
     share.revoked_by_user_id = user.id
+
+    Notification.query.filter_by(share_id=share.id, is_read=False).update(
+        {"is_read": True}, synchronize_session=False
+    )
+    VaultSavedShare.query.filter_by(share_id=share.id).delete(synchronize_session=False)
 
     target_user = db.session.get(User, share.shared_with_user_id)
     record_audit_event(
@@ -255,6 +294,11 @@ def revoke_share_by_user(doc_id: str):
 
     share.revoked_at = datetime.now(timezone.utc)
     share.revoked_by_user_id = user.id
+
+    Notification.query.filter_by(share_id=share.id, is_read=False).update(
+        {"is_read": True}, synchronize_session=False
+    )
+    VaultSavedShare.query.filter_by(share_id=share.id).delete(synchronize_session=False)
 
     target_user = db.session.get(User, share.shared_with_user_id)
     record_audit_event(
@@ -624,3 +668,213 @@ def download_via_share_token(share_token: str):
     )
 
     return _no_cache_headers(resp)
+
+
+@shares_bp.route("/api/notifications", methods=["GET"])
+@require_auth
+def list_notifications():
+    user = g.current_user
+    rows = (
+        Notification.query.filter_by(user_id=user.id)
+        .order_by(Notification.created_at.desc())
+        .limit(30)
+        .all()
+    )
+    share_ids = [r.share_id for r in rows if r.share_id]
+    active_share_ids = set()
+    if share_ids:
+        active_shares = (
+            DocumentShare.query.filter(
+                DocumentShare.id.in_(share_ids),
+                DocumentShare.revoked_at.is_(None),
+            ).all()
+        )
+        active_share_ids = {s.id for s in active_shares}
+
+    items = [
+        r.to_dict(is_active_share=(r.share_id in active_share_ids) if r.share_id else True)
+        for r in rows
+    ]
+    unread_count = sum(1 for item in items if not item["is_read"] and item["is_active_share"])
+    return jsonify({"notifications": items, "unread_count": unread_count}), 200
+
+
+@shares_bp.route("/api/notifications/<notif_id>/read", methods=["POST"])
+@require_auth
+def mark_notification_read(notif_id: str):
+    notif = Notification.query.filter_by(id=notif_id, user_id=g.current_user.id).first()
+    if not notif:
+        return jsonify({"error": "Notification not found"}), 404
+    notif.is_read = True
+    db.session.commit()
+    return jsonify({"notification": notif.to_dict()}), 200
+
+
+@shares_bp.route("/api/notifications/read-all", methods=["POST"])
+@require_auth
+def mark_all_notifications_read():
+    Notification.query.filter_by(user_id=g.current_user.id, is_read=False).update(
+        {"is_read": True}, synchronize_session=False
+    )
+    db.session.commit()
+    return jsonify({"message": "All notifications marked as read"}), 200
+
+
+def _save_shared_to_vault(user: User, doc: Document, effective_perm: str, token_obj, data: dict):
+    if doc.owner_id == user.id:
+        return jsonify({"error": "This document is already in your vault"}), 400
+
+    folder_id = (data.get("folder_id") or "").strip() or None
+    if folder_id:
+        target_folder = Folder.query.filter_by(id=folder_id, owner_id=user.id).first()
+        if not target_folder:
+            return jsonify({"error": "Destination folder not found"}), 404
+
+    if effective_perm == "download":
+        owner_wrapped_dek = (data.get("owner_wrapped_dek") or "").strip() or None
+        if doc.is_e2ee and not owner_wrapped_dek:
+            return jsonify({"error": "Wrapped vault key is required to save an encrypted copy"}), 400
+
+        try:
+            dest_storage, total_bytes, sha256_hex = duplicate_stored_file(
+                doc.storage_filename,
+                owner_id=user.id,
+                content_type="application/octet-stream" if doc.is_e2ee else (doc.mime_type or "application/octet-stream"),
+            )
+        except StorageQuotaExceededError as exc:
+            return jsonify({"error": str(exc)}), 413
+        except FileNotFoundError:
+            return jsonify({"error": "Stored file is unavailable"}), 404
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+        new_doc = Document(
+            owner_id=user.id,
+            folder_id=folder_id,
+            title=doc.title,
+            original_filename=doc.original_filename,
+            storage_filename=dest_storage,
+            mime_type=doc.mime_type,
+            size_bytes=total_bytes,
+            sha256_checksum=sha256_hex,
+            is_e2ee=doc.is_e2ee,
+            encryption_alg="E2EE" if doc.is_e2ee else None,
+            encryption_iv=doc.encryption_iv,
+            owner_wrapped_dek=owner_wrapped_dek if doc.is_e2ee else None,
+            plaintext_sha256=doc.plaintext_sha256,
+        )
+        db.session.add(new_doc)
+        db.session.flush()
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="UPLOAD",
+            document_id=new_doc.id,
+            document_title=new_doc.title,
+            document_owner_id=user.id,
+            details={"saved_from_shared_doc_id": doc.id, "ip": _client_ip()},
+        )
+        db.session.commit()
+        return jsonify(
+            {
+                "mode": "copy",
+                "message": f'"{new_doc.title}" saved to your vault.',
+                "document": new_doc.to_dict(include_share_count=True),
+            }
+        ), 201
+
+    existing_shortcut = VaultSavedShare.query.filter_by(
+        user_id=user.id,
+        document_id=doc.id,
+    ).first()
+    share_id = token_obj.id if isinstance(token_obj, DocumentShare) else None
+    link_id = token_obj.id if isinstance(token_obj, DocumentShareLink) else None
+
+    if existing_shortcut:
+        existing_shortcut.share_id = share_id or existing_shortcut.share_id
+        existing_shortcut.share_link_id = link_id or existing_shortcut.share_link_id
+        if folder_id is not None:
+            existing_shortcut.folder_id = folder_id
+        shortcut = existing_shortcut
+    else:
+        shortcut = VaultSavedShare(
+            user_id=user.id,
+            document_id=doc.id,
+            share_id=share_id,
+            share_link_id=link_id,
+            folder_id=folder_id,
+        )
+        db.session.add(shortcut)
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="VIEW",
+        document_id=doc.id,
+        document_title=doc.title,
+        document_owner_id=doc.owner_id,
+        permission=effective_perm,
+        details={"added_shortcut_to_vault": True, "ip": _client_ip()},
+    )
+    db.session.commit()
+    return jsonify(
+        {
+            "mode": "shortcut",
+            "message": f'"{doc.title}" pinned to your vault (view-only).',
+            "shortcut": {
+                "id": shortcut.id,
+                "document_id": doc.id,
+                "folder_id": shortcut.folder_id,
+                "permission": effective_perm,
+            },
+        }
+    ), 201
+
+
+@shares_bp.route("/api/documents/<doc_id>/save-to-vault", methods=["POST"])
+@require_auth
+def save_direct_share_to_vault(doc_id: str):
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+
+    user = g.current_user
+    decision = authorize_document_access(user, doc, required_level="view")
+    if not decision.allowed:
+        return jsonify({"error": "Access refused"}), 403
+
+    share_obj = (
+        DocumentShare.query.filter_by(document_id=doc.id, shared_with_user_id=user.id)
+        .filter(DocumentShare.revoked_at.is_(None))
+        .first()
+    )
+    if not share_obj:
+        return jsonify({"error": "Active direct share not found"}), 403
+
+    data = request.get_json(silent=True) or {}
+    return _save_shared_to_vault(user, doc, decision.effective_permission, share_obj, data)
+
+
+@shares_bp.route("/api/shares/<share_token>/save-to-vault", methods=["POST"])
+@require_auth
+def save_token_share_to_vault(share_token: str):
+    user = g.current_user
+    doc, effective_perm, _token_kind, token_obj, err = _resolve_active_token(share_token, user)
+    if err or not doc:
+        return jsonify({"error": "Share link is revoked or unauthorized"}), 403
+
+    data = request.get_json(silent=True) or {}
+    return _save_shared_to_vault(user, doc, effective_perm, token_obj, data)
+
+
+@shares_bp.route("/api/vault-shortcuts/<shortcut_id>", methods=["DELETE"])
+@require_auth
+def remove_vault_shortcut(shortcut_id: str):
+    shortcut = VaultSavedShare.query.filter_by(
+        id=shortcut_id, user_id=g.current_user.id
+    ).first()
+    if not shortcut:
+        return jsonify({"error": "Vault shortcut not found"}), 404
+    db.session.delete(shortcut)
+    db.session.commit()
+    return jsonify({"message": "Removed from vault"}), 200

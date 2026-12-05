@@ -157,3 +157,73 @@ def test_share_link_expiration_and_max_views_limits(app):
     assert lk2_entry["is_expired"] is True
     assert lk2_entry["is_active"] is False
 
+
+def test_email_check_profile_notifications_and_save_to_vault(app):
+    alice, _ = register_user(app, "alice-notif@example.com", full_name="Alice Sender")
+    bob, _ = register_user(app, "bob-notif@example.com", full_name="Bob Receiver")
+
+    # Checking unknown email returns 404 from database lookup
+    missing = alice.get("/api/auth/public-key?email=nobody-in-db@example.com")
+    assert missing.status_code == 404
+
+    found = alice.get("/api/auth/public-key?email=bob-notif@example.com")
+    assert found.status_code == 200
+    assert found.get_json()["email"] == "bob-notif@example.com"
+
+    # Alice uploads two files: one view-only share, one download-permitted share
+    up_view = _upload(alice, filename="photo.png", content=b"PNG_VIEW_DATA", title="Confidential Photo")
+    assert up_view.status_code == 201
+    doc_view_id = up_view.get_json()["document"]["id"]
+
+    up_dl = _upload(alice, filename="report.txt", content=b"FULL_COPY_DATA", title="Quarterly Report")
+    assert up_dl.status_code == 201
+    doc_dl_id = up_dl.get_json()["document"]["id"]
+
+    # Share both directly by email -> Bob receives unread notifications on profile
+    s_view = alice.post(f"/api/documents/{doc_view_id}/shares", json={"email": "bob-notif@example.com", "permission": "view"})
+    assert s_view.status_code == 201
+    s_view_id = s_view.get_json()["share"]["id"]
+
+    s_dl = alice.post(f"/api/documents/{doc_dl_id}/shares", json={"email": "bob-notif@example.com", "permission": "download"})
+    assert s_dl.status_code == 201
+
+    notif_res = bob.get("/api/notifications")
+    assert notif_res.status_code == 200
+    notif_data = notif_res.get_json()
+    assert notif_data["unread_count"] == 2
+    assert len(notif_data["notifications"]) == 2
+    assert notif_data["notifications"][0]["is_active_share"] is True
+
+    # Mark first notification read -> unread count drops to 1
+    first_notif_id = notif_data["notifications"][0]["id"]
+    assert bob.post(f"/api/notifications/{first_notif_id}/read").status_code == 200
+    assert bob.get("/api/notifications").get_json()["unread_count"] == 1
+
+    # Bob saves view-only file to his vault -> creates live revocable shortcut (no copy)
+    save_view = bob.post(f"/api/documents/{doc_view_id}/save-to-vault", json={})
+    assert save_view.status_code == 201
+    assert save_view.get_json()["mode"] == "shortcut"
+
+    # Bob saves download-permitted file to his vault -> creates independent owned copy
+    save_dl = bob.post(f"/api/documents/{doc_dl_id}/save-to-vault", json={})
+    assert save_dl.status_code == 201
+    assert save_dl.get_json()["mode"] == "copy"
+    copied_id = save_dl.get_json()["document"]["id"]
+    assert copied_id != doc_dl_id
+
+    vault = bob.get("/api/folders/vault").get_json()
+    assert any(d["id"] == copied_id for d in vault["documents"])
+    assert any(sc["id"] == doc_view_id and sc["is_shortcut"] is True for sc in vault["shared_vault_items"])
+
+    # When Alice revokes Bob's view-only share, shortcut immediately vanishes from Bob's vault
+    assert alice.delete(f"/api/documents/{doc_view_id}/shares/{s_view_id}").status_code == 200
+    vault_after = bob.get("/api/folders/vault").get_json()
+    assert not any(sc["id"] == doc_view_id for sc in vault_after["shared_vault_items"])
+    # Independent copy saved when download was permitted remains in Bob's vault
+    assert any(d["id"] == copied_id for d in vault_after["documents"])
+
+    # Read-all clears remaining unread alerts
+    assert bob.post("/api/notifications/read-all").status_code == 200
+    assert bob.get("/api/notifications").get_json()["unread_count"] == 0
+
+

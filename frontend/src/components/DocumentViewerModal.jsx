@@ -133,6 +133,209 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
   );
 }
 
+function ProtectedViewOnlyImageViewer({ imageData, watermarkText }) {
+  const canvasRef = useRef(null);
+  const [curtainReason, setCurtainReason] = useState("");
+  const [renderError, setRenderError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function drawProtectedImage() {
+      if (!imageData?.bytes || !canvasRef.current) return;
+      setRenderError("");
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext("2d");
+      try {
+        const blob = new Blob([imageData.bytes], { type: imageData.mime || "image/png" });
+        let width = 0;
+        let height = 0;
+        let drawable = null;
+
+        if (typeof createImageBitmap === "function") {
+          drawable = await createImageBitmap(blob);
+          width = drawable.width;
+          height = drawable.height;
+        } else {
+          const tempUrl = URL.createObjectURL(blob);
+          try {
+            drawable = await new Promise((resolve, reject) => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = () => reject(new Error("Failed to decode protected image."));
+              img.src = tempUrl;
+            });
+            width = drawable.naturalWidth;
+            height = drawable.naturalHeight;
+          } finally {
+            URL.revokeObjectURL(tempUrl);
+          }
+        }
+
+        if (!active) {
+          if (drawable && typeof drawable.close === "function") drawable.close();
+          return;
+        }
+
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(drawable, 0, 0, canvas.width, canvas.height);
+        if (drawable && typeof drawable.close === "function") drawable.close();
+
+        drawWatermarkOnCanvas(ctx, canvas.width, canvas.height, `${watermarkText} • NO SCREENSHOT`);
+      } catch (err) {
+        if (active) setRenderError(err?.message || "Unable to render protected image.");
+      }
+    }
+
+    drawProtectedImage();
+    return () => {
+      active = false;
+    };
+  }, [imageData, watermarkText]);
+
+  useEffect(() => {
+    const activateCurtain = (reason) => {
+      setCurtainReason(reason);
+    };
+    const clearFocusCurtain = () => {
+      if (!document.hidden) {
+        setCurtainReason((prev) =>
+          prev.startsWith("Window focus") ? "" : prev
+        );
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        activateCurtain("Window focus lost — screenshot and background capture protection active.");
+      } else {
+        clearFocusCurtain();
+      }
+    };
+    const onBlur = () => {
+      activateCurtain("Window focus lost — protected view paused to block screen capture.");
+    };
+    const onKeyDown = (e) => {
+      const k = (e.key || "").toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+      if (
+        e.key === "PrintScreen" ||
+        (ctrlOrMeta && e.shiftKey && ["s", "3", "4", "5", "i"].includes(k)) ||
+        (ctrlOrMeta && ["s", "p", "c", "u"].includes(k)) ||
+        e.key === "F12"
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "PrintScreen" && navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText("").catch(() => {});
+        }
+        activateCurtain("Screen capture / save shortcut blocked for this View-Only image.");
+      }
+    };
+    const onKeyUp = (e) => {
+      if (e.key === "PrintScreen") {
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText("").catch(() => {});
+        }
+        activateCurtain("PrintScreen blocked — screenshots are disabled on View-Only images.");
+      }
+    };
+
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", clearFocusCurtain);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+
+    return () => {
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", clearFocusCurtain);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, []);
+
+  return (
+    <div
+      className="protected-no-capture"
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      onCopy={(e) => e.preventDefault()}
+      style={{
+        position: "relative",
+        textAlign: "center",
+        background: "#0f172a",
+        borderRadius: 12,
+        padding: 12,
+        overflow: "hidden",
+      }}
+    >
+      <div
+        style={{
+          fontSize: "0.75rem",
+          color: "#cbd5e1",
+          marginBottom: 8,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 6,
+        }}
+      >
+        <span>View-Only Protected Image (Screenshots &amp; Save Blocked)</span>
+        <span>{watermarkText}</span>
+      </div>
+
+      {renderError && (
+        <div className="alert alert-error">
+          <span>{renderError}</span>
+        </div>
+      )}
+
+      <canvas
+        ref={canvasRef}
+        style={{
+          maxWidth: "100%",
+          maxHeight: "60vh",
+          borderRadius: 8,
+          display: curtainReason ? "none" : "inline-block",
+          pointerEvents: "none",
+        }}
+      />
+
+      {curtainReason && (
+        <div
+          style={{
+            minHeight: 260,
+            display: "grid",
+            placeItems: "center",
+            padding: 24,
+            color: "#f8fafc",
+          }}
+        >
+          <div style={{ maxWidth: 420 }}>
+            <Lock size={28} style={{ margin: "0 auto 10px", display: "block", color: "#93c5fd" }} />
+            <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 6 }}>
+              Protected Image Hidden
+            </div>
+            <p style={{ fontSize: "0.84rem", color: "#cbd5e1", margin: "0 0 14px" }}>
+              {curtainReason}
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setCurtainReason("")}
+            >
+              Resume View
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function DocumentViewerModal({
   doc,
   permission,
@@ -143,6 +346,7 @@ export default function DocumentViewerModal({
   const { user, privateKey } = useAuth();
   const [blobUrl, setBlobUrl] = useState("");
   const [pdfBytes, setPdfBytes] = useState(null);
+  const [imageData, setImageData] = useState(null);
   const [textContent, setTextContent] = useState("");
   const [contentType, setContentType] = useState("");
   const [loading, setLoading] = useState(true);
@@ -169,6 +373,7 @@ export default function DocumentViewerModal({
       setTextContent("");
       setBlobUrl("");
       setPdfBytes(null);
+      setImageData(null);
       try {
         const res = await fetch(viewEndpoint, {
           credentials: "include",
@@ -206,6 +411,8 @@ export default function DocumentViewerModal({
             setTextContent(new TextDecoder().decode(plainBuffer));
           } else if (safeMime.includes("pdf") && !canDownload) {
             if (active) setPdfBytes(new Uint8Array(plainBuffer));
+          } else if (safeMime.startsWith("image/") && !canDownload) {
+            if (active) setImageData({ bytes: new Uint8Array(plainBuffer), mime: safeMime });
           } else {
             const plainBlob = new Blob([plainBuffer], { type: safeMime });
             createdUrl = URL.createObjectURL(plainBlob);
@@ -224,6 +431,9 @@ export default function DocumentViewerModal({
         } else if (mime.includes("pdf") && !canDownload) {
           const buf = await res.arrayBuffer();
           if (active) setPdfBytes(new Uint8Array(buf));
+        } else if (mime.startsWith("image/") && !canDownload) {
+          const buf = await res.arrayBuffer();
+          if (active) setImageData({ bytes: new Uint8Array(buf), mime });
         } else {
           const blob = await res.blob();
           createdUrl = URL.createObjectURL(blob);
@@ -324,7 +534,14 @@ export default function DocumentViewerModal({
             <pre className="viewer-pre">{textContent}</pre>
           )}
 
-          {!loading && !error && isImage && blobUrl && (
+          {!loading && !error && isImage && !canDownload && imageData && (
+            <ProtectedViewOnlyImageViewer
+              imageData={imageData}
+              watermarkText={`${user?.email || "TrustVault Viewer"} • ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`}
+            />
+          )}
+
+          {!loading && !error && isImage && canDownload && blobUrl && (
             <div style={{ textAlign: "center" }}>
               <img
                 src={blobUrl}

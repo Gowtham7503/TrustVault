@@ -387,6 +387,16 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   2. Updated created link rows in [ShareModal.jsx](frontend/src/components/ShareModal.jsx) so they have two separate buttons: **Copy Link** (copies only the clean link URL) and **Copy Key** (copies only the link's generated access key).
   3. Kept `/shared/:token` bypassing `VaultUnlockGate` in [App.jsx](frontend/src/App.jsx) so opening the link prompts for that key instead of the user's account password.
 
+### Prompt 57 & 58
+> *"now add one more feature like add to my vault to the files. the shared person can keep that file in his vault. Also activate the email share access to the person firstly check whether the email is available in our database and then make those sending. the other person should get it as notification on the profile to check shared access file and do the repective task there. there is no need of key here because we directly sent it to the user and only he can see this. Finally don't allow screenshots to the images which i have given view only access"*
+> *"also first remove those expired links in the section after i close that window after expiry. Just make those visible in the seperate section called your created links or something.."*
+
+- **What we built**:
+  1. **Add to My Vault**: Added `VaultSavedShare` ([models.py](backend/app/models.py)), `duplicate_stored_file` ([storage_service.py](backend/app/services/storage_service.py)), `/api/documents/<id>/save-to-vault`, `/api/shares/<token>/save-to-vault`, `/api/vault-shortcuts/<id>` ([shares.py](backend/app/routes/shares.py)), shortcut loading in [folders.py](backend/app/routes/folders.py), and **Add to My Vault** buttons + vault shortcut display across [SharedPage.jsx](frontend/src/pages/SharedPage.jsx), [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx), and [VaultPage.jsx](frontend/src/pages/VaultPage.jsx).
+  2. **DB Email Check & Profile Notifications**: Added `Check Email` + database lookup in [ShareModal.jsx](frontend/src/components/ShareModal.jsx) for direct user shares without keys, `Notification` model & `/api/notifications` routes in [shares.py](backend/app/routes/shares.py), and an unread notification badge + dropdown list inside [AppShell.jsx](frontend/src/components/AppShell.jsx).
+  3. **View-Only Image Anti-Screenshot Shield**: Replaced raw `<img>` elements on view-only images with watermarked `<canvas>` rendering, focus/visibility privacy curtain, capture-shortcut interception, and `@media print` hiding in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) and [app.css](frontend/src/styles/app.css).
+  4. **Separated Expired/Inactive Links**: Filtered the main Share via Link list in [ShareModal.jsx](frontend/src/components/ShareModal.jsx) to active links only and moved expired/revoked/exhausted links into a collapsible **Your Created Links** section.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

@@ -142,6 +142,18 @@ export const api = {
     apiRequest(`/api/documents/${docId}/links/${linkId}`, { method: "DELETE" }),
 
   resolveShareToken: (token) => apiRequest(`/api/shares/${token}`),
+  saveDocumentToVault: (docId, payload = {}) =>
+    apiRequest(`/api/documents/${docId}/save-to-vault`, { method: "POST", body: payload }),
+  saveShareTokenToVault: (token, payload = {}) =>
+    apiRequest(`/api/shares/${token}/save-to-vault`, { method: "POST", body: payload }),
+  removeVaultShortcut: (shortcutId) =>
+    apiRequest(`/api/vault-shortcuts/${shortcutId}`, { method: "DELETE" }),
+
+  listNotifications: () => apiRequest("/api/notifications"),
+  markNotificationRead: (notifId) =>
+    apiRequest(`/api/notifications/${notifId}/read`, { method: "POST" }),
+  markAllNotificationsRead: () =>
+    apiRequest("/api/notifications/read-all", { method: "POST" }),
 
   listAuditLogs: (params = {}) => {
     const qs = new URLSearchParams();

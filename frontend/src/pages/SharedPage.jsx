@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Download, Eye, FileText, KeyRound, Lock, X } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Download, Eye, FileText, FolderPlus, KeyRound, Lock, X } from "lucide-react";
 import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
@@ -8,6 +9,7 @@ import {
   downloadSecureDocument,
   isAccessKeyProtectedDoc,
   verifyDocumentAccessKey,
+  wrapDekForOwnerCopy,
 } from "../utils/e2ee";
 
 function formatBytes(bytes) {
@@ -18,10 +20,14 @@ function formatBytes(bytes) {
 
 export default function SharedPage() {
   const { user, privateKey } = useAuth();
+  const [searchParams] = useSearchParams();
+  const highlightedDocId = searchParams.get("doc") || "";
   const [sharedDocs, setSharedDocs] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [savingId, setSavingId] = useState("");
   const [viewerItem, setViewerItem] = useState(null);
   const [docKeys, setDocKeys] = useState({});
   const [keyPrompt, setKeyPrompt] = useState(null);
@@ -41,6 +47,30 @@ export default function SharedPage() {
       });
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleAddToVault = async (doc) => {
+    setError("");
+    setNotice("");
+    setSavingId(doc.id);
+    try {
+      let ownerWrappedDek = null;
+      if (doc.is_e2ee && doc.permission === "download") {
+        ownerWrappedDek = await wrapDekForOwnerCopy(doc, {
+          privateKey,
+          userPublicKey: user?.public_key,
+          linkSecret: docKeys[doc.share_id] || "",
+        });
+      }
+      const res = await api.saveDocumentToVault(doc.id, {
+        ...(ownerWrappedDek ? { owner_wrapped_dek: ownerWrappedDek } : {}),
+      });
+      setNotice(res.message || `"${doc.title}" added to your vault.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingId("");
     }
   };
 
@@ -135,6 +165,7 @@ export default function SharedPage() {
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
+      {notice && <div className="alert alert-success">{notice}</div>}
 
       {loading ? (
         <p style={{ color: "#64748b" }}>Checking active shares...</p>
@@ -150,8 +181,13 @@ export default function SharedPage() {
         <div className="doc-grid">
           {visibleShared.map((doc) => {
             const canDownload = doc.permission === "download";
+            const isHighlighted = highlightedDocId && doc.id === highlightedDocId;
             return (
-              <div className="doc-card" key={doc.share_id}>
+              <div
+                className="doc-card"
+                key={doc.share_id}
+                style={isHighlighted ? { borderColor: "#4b50ff", boxShadow: "0 0 0 2px #e0e7ff" } : undefined}
+              >
                 <div className="doc-card-top">
                   <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
                     <div
@@ -185,6 +221,16 @@ export default function SharedPage() {
                   >
                     <Eye size={14} />
                     Open Viewer
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleAddToVault(doc)}
+                    disabled={savingId === doc.id}
+                  >
+                    <FolderPlus size={14} />
+                    {savingId === doc.id ? "Saving..." : "Add to My Vault"}
                   </button>
 
                   {canDownload ? (

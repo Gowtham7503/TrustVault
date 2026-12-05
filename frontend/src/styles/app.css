@@ -2104,3 +2104,17 @@
     transform: none;
   }
 }
+
+.protected-no-capture {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+@media print {
+  .protected-no-capture {
+    display: none !important;
+    visibility: hidden !important;
+  }
+}

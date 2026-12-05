@@ -46,6 +46,8 @@ def init_database_and_triggers(app) -> None:
                     "document_shares",
                     "document_share_links",
                     "audit_logs",
+                    "notifications",
+                    "vault_saved_shares",
                 ):
                     conn.execute(text(f"ALTER TABLE public.{tbl} ENABLE ROW LEVEL SECURITY"))
 
@@ -55,7 +57,7 @@ def init_database_and_triggers(app) -> None:
                         DO $$
                         BEGIN
                             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-                                REVOKE ALL ON TABLE public.users, public.sessions, public.folders, public.documents, public.document_shares, public.document_share_links, public.audit_logs FROM anon, authenticated;
+                                REVOKE ALL ON TABLE public.users, public.sessions, public.folders, public.documents, public.document_shares, public.document_share_links, public.audit_logs, public.notifications, public.vault_saved_shares FROM anon, authenticated;
                             END IF;
                         END
                         $$;

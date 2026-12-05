@@ -231,6 +231,58 @@ def save_uploaded_file(
     return storage_filename, sanitized_name, total_bytes, sha256_hex
 
 
+def duplicate_stored_file(
+    source_storage_filename: str,
+    *,
+    owner_id: str,
+    content_type: str = "application/octet-stream",
+) -> Tuple[str, int, str]:
+    """Copy an existing stored ciphertext blob into a new owner's quota-checked storage object."""
+    max_file_bytes = int(current_app.config.get("MAX_FILE_BYTES", 10 * 1024 * 1024))
+    max_user_bytes = int(current_app.config.get("MAX_USER_STORAGE_BYTES", 100 * 1024 * 1024))
+    used_bytes = get_user_used_storage_bytes(owner_id)
+
+    if source_storage_filename.startswith(SUPABASE_STORAGE_PREFIX):
+        object_key = source_storage_filename[len(SUPABASE_STORAGE_PREFIX) :]
+        raw_bytes = _download_from_supabase(object_key)
+        if raw_bytes is None:
+            raise FileNotFoundError("Stored file is unavailable")
+    else:
+        src_path = resolve_stored_file_path(source_storage_filename)
+        if not os.path.exists(src_path):
+            raise FileNotFoundError("Stored file is unavailable")
+        with open(src_path, "rb") as f:
+            raw_bytes = f.read()
+
+    total_bytes = len(raw_bytes)
+    if total_bytes == 0:
+        raise ValueError("Source file is empty")
+    if total_bytes > max_file_bytes:
+        raise ValueError("Source file exceeds maximum file size limit")
+    if (used_bytes + total_bytes) > max_user_bytes:
+        quota_mb = max(1, max_user_bytes // (1024 * 1024))
+        remaining = max(0, max_user_bytes - used_bytes)
+        raise StorageQuotaExceededError(
+            f"Storage limit exceeded: maximum {quota_mb} MB allowed per user ({_format_mb(remaining)} MB remaining)"
+        )
+
+    sha256_hex = hashlib.sha256(raw_bytes).hexdigest()
+
+    if _supabase_storage_configured():
+        dest_key = f"{owner_id}/{uuid.uuid4()}.bin"
+        _upload_to_supabase(dest_key, raw_bytes, content_type)
+        return f"{SUPABASE_STORAGE_PREFIX}{dest_key}", total_bytes, sha256_hex
+
+    upload_dir = get_upload_dir()
+    dest_name = f"{uuid.uuid4()}.bin"
+    dest_path = os.path.realpath(os.path.join(upload_dir, dest_name))
+    if not dest_path.startswith(upload_dir + os.sep):
+        raise ValueError("Invalid destination path")
+    with open(dest_path, "wb") as out_f:
+        out_f.write(raw_bytes)
+    return dest_name, total_bytes, sha256_hex
+
+
 def resolve_stored_file_path(storage_filename: str) -> str:
     upload_dir = get_upload_dir()
     candidate = os.path.realpath(os.path.join(upload_dir, storage_filename))
