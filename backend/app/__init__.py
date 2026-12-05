@@ -16,19 +16,33 @@ from .routes.folders import folders_bp
 from .routes.shares import shares_bp
 
 
+REQUIRED_CORS_ORIGINS = (
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://frontend-smoky-rho-mcc1tj999h.vercel.app",
+    "https://*.vercel.app",
+)
+
+
 def _parse_cors_origins(raw_origins: str):
-    """Normalize comma-separated CORS origins, supporting wildcard subdomains like https://*.vercel.app."""
+    """Normalize comma-separated CORS origins, always keeping Vercel & local dev origins allowed."""
+    raw_items = [item.strip().rstrip("/") for item in (raw_origins or "").split(",") if item.strip()]
+    if "*" in raw_items:
+        return "*"
+
+    merged = []
+    for item in [*REQUIRED_CORS_ORIGINS, *raw_items]:
+        if item and item not in merged:
+            merged.append(item)
+
     parsed = []
-    for item in (raw_origins or "").split(","):
-        origin = item.strip().rstrip("/")
-        if not origin:
-            continue
+    for origin in merged:
         if "*" in origin:
             pattern = "^" + re.escape(origin).replace(r"\*", "[^/]+") + "$"
             parsed.append(re.compile(pattern))
         else:
             parsed.append(origin)
-    return parsed or "*"
+    return parsed
 
 
 def _seed_admin(app: Flask) -> None:
@@ -63,7 +77,7 @@ def create_app(config_class=Config) -> Flask:
     CORS(
         app,
         resources={
-            r"/api/*": {
+            r"/*": {
                 "origins": origins,
                 "methods": ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
                 "allow_headers": ["Content-Type", "Authorization"],

@@ -121,16 +121,19 @@ def test_profile_avatar_upload_and_removal(app):
 
 def test_vercel_origin_cors_preflight_allowed(app):
     c = app.test_client()
-    origin = "https://frontend-smoky-rho-mcc1tj999h.vercel.app"
-    res = c.options(
-        "/api/auth/me",
-        headers={
-            "Origin": origin,
-            "Access-Control-Request-Method": "GET",
-            "Access-Control-Request-Private-Network": "true",
-        },
-    )
-    assert res.status_code == 200
-    assert res.headers.get("Access-Control-Allow-Origin") == origin
-    assert res.headers.get("Access-Control-Allow-Credentials") == "true"
-    assert res.headers.get("Access-Control-Allow-Private-Network") == "true"
+    for origin in (
+        "https://frontend-smoky-rho-mcc1tj999h.vercel.app",
+        "https://preview-branch.vercel.app",
+    ):
+        res = c.options(
+            "/api/auth/me",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Private-Network": "true",
+            },
+        )
+        assert res.status_code == 200
+        assert res.headers.get("Access-Control-Allow-Origin") == origin
+        assert res.headers.get("Access-Control-Allow-Credentials") == "true"
+        assert res.headers.get("Access-Control-Allow-Private-Network") == "true"

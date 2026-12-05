@@ -75,11 +75,14 @@ class Config:
         os.environ.get("SUPABASE_STORAGE_BUCKET") or "TrustVault Files"
     ).strip()
 
+    _IS_RENDER = os.environ.get("RENDER", "").lower() == "true"
     SESSION_COOKIE_NAME = "trustvault_session"
     SESSION_TTL_HOURS = int(os.environ.get("SESSION_TTL_HOURS", 24))
     SESSION_TTL = timedelta(hours=SESSION_TTL_HOURS)
-    COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false").lower() == "true"
-    COOKIE_SAMESITE = os.environ.get("COOKIE_SAMESITE", "Lax")
+    COOKIE_SECURE = (
+        os.environ.get("COOKIE_SECURE", "true" if _IS_RENDER else "false").lower() == "true"
+    )
+    COOKIE_SAMESITE = os.environ.get("COOKIE_SAMESITE", "None" if _IS_RENDER else "Lax")
 
     FRONTEND_ORIGIN = os.environ.get(
         "FRONTEND_ORIGIN",

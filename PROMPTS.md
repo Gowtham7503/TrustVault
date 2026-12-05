@@ -275,6 +275,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. Added `https://frontend-smoky-rho-mcc1tj999h.vercel.app` (along with `https://*.vercel.app`, `http://localhost:5173`, and `http://127.0.0.1:5173`) to `FRONTEND_ORIGIN` in [config.py](backend/app/config.py), [render.yaml](render.yaml), and local `backend/.env`.
   2. Added `Access-Control-Allow-Private-Network: true` response handling inside [__init__.py](backend/app/__init__.py) when Chrome sends `Access-Control-Request-Private-Network: true` from HTTPS Vercel to `http://127.0.0.1:5000`, and wrote a CORS preflight test in `backend/tests/test_edge_cases.py`.
 
+### Prompt 40
+> `"I have changed my environment variables in the vercel but still i getting this cors check it out"`
+
+- **What we fixed**:
+  1. Updated `_parse_cors_origins` and `CORS(...)` in [__init__.py](backend/app/__init__.py) so `https://frontend-smoky-rho-mcc1tj999h.vercel.app`, `https://*.vercel.app`, `http://localhost:5173`, and `http://127.0.0.1:5173` are always merged with any `FRONTEND_ORIGIN` override (preventing stale `FRONTEND_ORIGIN` dashboard variables on Render from dropping Vercel origins) and applied CORS across all routes (`/*`).
+  2. Updated [config.py](backend/app/config.py) to automatically default `COOKIE_SECURE=true` and `COOKIE_SAMESITE=None` whenever `RENDER=true` is detected in the environment.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
