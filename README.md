@@ -2,7 +2,7 @@
 
 **TrustVault** is a secure document-sharing web application built with a 2-folder architecture:
 - **`frontend/`**: React + Vite + CSS (clean SaaS interface with landing page, vault workspace, shared documents view, secure viewer, and audit explorer)
-- **`backend/`**: Python Flask + SQLAlchemy + PostgreSQL (with versioned SQL/Alembic migrations and database-level append-only audit triggers)
+- **`backend/`**: Python Flask + SQLAlchemy + PostgreSQL (with SQL migrations and database-level append-only audit triggers)
 
 ---
 
@@ -51,13 +51,11 @@ TrustVault/
 │   │       ├── authz_service.py # Centralized G1–G4 authorization engine
 │   │       └── storage_service.py # Safe UUID disk storage & inline XSS guard
 │   ├── migrations/
-│   │   ├── env.py               # Alembic migration environment
 │   │   └── versions/001_initial_postgresql.sql
 │   ├── tests/
 │   │   ├── conftest.py
 │   │   ├── test_security_guarantees.py
 │   │   └── test_edge_cases.py
-│   ├── alembic.ini
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── wsgi.py

@@ -353,6 +353,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we changed**: Removed the unnecessary subtitle line and simplified the heading to `Change Password` in [AppShell.jsx](frontend/src/components/AppShell.jsx).
 
+### Prompt 51
+> *"delete all unnccesary and useless files that didn't bother project working."*
+
+- **What we cleaned**:
+  1. Removed unused non-functional Alembic boilerplate files (`backend/alembic.ini` and `backend/migrations/env.py`) and removed unused `alembic==1.14.1` from [requirements.txt](backend/requirements.txt) while preserving `backend/migrations/versions/001_initial_postgresql.sql` used by [db_migrate.py](backend/app/db_migrate.py).
+  2. Updated [README.md](README.md) to reflect SQL-only migrations and cleared local `.pytest_cache` / `__pycache__` directories.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
