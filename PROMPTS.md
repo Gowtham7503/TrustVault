@@ -379,9 +379,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 > *"give two options first one only link and 2nd only key. don't mix both"*
 > *"remove share link access key buttons section after creating the link"*
 
+### Prompt 56
+> *"undo this work i said about the frontend not the seperate creations. after i create link there should be one button that shows copy link and other shows copy key no other things needed"*
+
 - **What we changed**:
-  1. Separated [ShareModal.jsx](frontend/src/components/ShareModal.jsx) into two clean, unmixed options: **Option 1 — Only Link** (creates `#k=...` link URLs directly with no access key box or key buttons) and **Option 2 — Only Key** (generates `TVK-XXXX-...` access keys for recipients to open from `Shared With Me` with no link URL buttons).
-  2. Updated [App.jsx](frontend/src/App.jsx) so `/shared` also bypasses `VaultUnlockGate` for key-protected shared documents.
+  1. Reverted the split Option 1/Option 2 creation UI in [ShareModal.jsx](frontend/src/components/ShareModal.jsx) back to **Share via Link** + **Share Directly by Email** and removed the extra post-creation access key banner section.
+  2. Updated created link rows in [ShareModal.jsx](frontend/src/components/ShareModal.jsx) so they have two separate buttons: **Copy Link** (copies only the clean link URL) and **Copy Key** (copies only the link's generated access key).
+  3. Kept `/shared/:token` bypassing `VaultUnlockGate` in [App.jsx](frontend/src/App.jsx) so opening the link prompts for that key instead of the user's account password.
 
 ---
 
