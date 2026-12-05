@@ -290,6 +290,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   2. **Cross-site third-party cookie blocking (`vercel.app` -> `onrender.com` / `127.0.0.1`)**: Updated `register`/`login` in [auth.py](backend/app/routes/auth.py) to return the server session token alongside setting the `HttpOnly` cookie, and updated [client.js](frontend/src/api/client.js), [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx), [e2ee.js](frontend/src/utils/e2ee.js), and [AppShell.jsx](frontend/src/components/AppShell.jsx) to cache that token in tab-scoped `sessionStorage` and attach `Authorization: Bearer <token>` on requests (clearing it on logout, while server revocation in `sessions.revoked_at` remains enforced identically).
   3. Added tests in [test_edge_cases.py](backend/tests/test_edge_cases.py) verifying `/api/auth/session` and `Authorization: Bearer` revocation.
 
+### Prompt 42
+> `"still unauthorized"`
+
+- **What we fixed**:
+  1. Updated `get_active_session_from_request()` in [auth_service.py](backend/app/services/auth_service.py) so an explicit `Authorization: Bearer <token>` header is evaluated before any stale/expired `trustvault_session` cookie (preventing an old browser cookie from overriding a fresh session token).
+  2. Normalized `RAW_API_BASE` in [client.js](frontend/src/api/client.js) to trim whitespace, trailing slashes, or accidental `/api` suffixes.
+  3. Added a regression test in [test_edge_cases.py](backend/tests/test_edge_cases.py) verifying a valid `Bearer` token succeeds even when a stale revoked cookie is also present.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

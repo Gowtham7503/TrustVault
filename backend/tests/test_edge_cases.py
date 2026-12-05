@@ -167,3 +167,19 @@ def test_auth_session_endpoint_and_bearer_fallback_revocation(app):
     assert bearer_client.post("/api/auth/logout", headers=hdrs).status_code == 200
     assert bearer_client.get("/api/folders/vault", headers=hdrs).status_code == 401
     assert bearer_client.get("/api/auth/session", headers=hdrs).get_json()["authenticated"] is False
+
+    # Valid fresh Bearer token still authenticates even if a stale revoked cookie is also present
+    reg2 = anon.post(
+        "/api/auth/register",
+        json={
+            "email": "bearer2@example.com",
+            "full_name": "Bearer Two",
+            "password": "StrongPassword123!",
+        },
+    )
+    token2 = reg2.get_json()["session_token"]
+    bearer_client.set_cookie("trustvault_session", token)
+    assert (
+        bearer_client.get("/api/folders/vault", headers={"Authorization": f"Bearer {token2}"}).status_code
+        == 200
+    )

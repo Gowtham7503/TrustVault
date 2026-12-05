@@ -2,7 +2,10 @@ const RAW_API_BASE = (
   import.meta.env.VITE_API_BASE ||
   import.meta.env.VITE_API_BASE_URL ||
   ""
-).replace(/\/$/, "");
+)
+  .trim()
+  .replace(/\/+$/, "")
+  .replace(/\/api$/i, "");
 
 // Keep local dev API traffic same-origin via Vite's /api proxy so SameSite=Lax cookies
 // are never blocked between localhost:5173 and 127.0.0.1:5000.

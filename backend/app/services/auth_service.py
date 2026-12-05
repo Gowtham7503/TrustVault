@@ -43,13 +43,14 @@ def create_server_session(user: User) -> Tuple[str, Session]:
 
 
 def get_active_session_from_request() -> Tuple[Optional[User], Optional[Session]]:
-    cookie_name = current_app.config["SESSION_COOKIE_NAME"]
-    raw_token = request.cookies.get(cookie_name)
+    raw_token = None
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        raw_token = auth_header[7:].strip()
 
     if not raw_token:
-        auth_header = request.headers.get("Authorization", "")
-        if auth_header.startswith("Bearer "):
-            raw_token = auth_header[7:].strip()
+        cookie_name = current_app.config["SESSION_COOKIE_NAME"]
+        raw_token = request.cookies.get(cookie_name)
 
     if not raw_token:
         return None, None
