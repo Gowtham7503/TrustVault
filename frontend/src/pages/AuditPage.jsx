@@ -25,6 +25,9 @@ export default function AuditPage() {
   const { user } = useAuth();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextBeforeSeq, setNextBeforeSeq] = useState(null);
   const [error, setError] = useState("");
   const [action, setAction] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -35,14 +38,37 @@ export default function AuditPage() {
     setLoading(true);
     setError("");
     try {
-      const data = await api.listAuditLogs({ action, q: search });
-      setLogs(data.logs);
+      const data = await api.listAuditLogs({ action, q: search, limit: 50 });
+      setLogs(data.logs || []);
+      setHasMore(Boolean(data.has_more));
+      setNextBeforeSeq(data.next_before_sequence ?? null);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
   }, [action, search]);
+
+  const loadOlderLogs = async () => {
+    if (!hasMore || nextBeforeSeq === null || loadingMore) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const data = await api.listAuditLogs({
+        action,
+        q: search,
+        before_sequence: nextBeforeSeq,
+        limit: 50,
+      });
+      setLogs((prev) => [...prev, ...(data.logs || [])]);
+      setHasMore(Boolean(data.has_more));
+      setNextBeforeSeq(data.next_before_sequence ?? null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     loadLogs();
@@ -210,6 +236,18 @@ export default function AuditPage() {
               )}
             </tbody>
           </table>
+          {hasMore && (
+            <div style={{ display: "flex", justifyContent: "center", padding: "14px 0" }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={loadOlderLogs}
+                disabled={loadingMore}
+              >
+                {loadingMore ? "Loading older events..." : "Load Older Events"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </AppShell>

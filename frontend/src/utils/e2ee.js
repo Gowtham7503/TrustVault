@@ -108,6 +108,13 @@ export async function createUserKeyBundle(password) {
     pkcs8Bytes
   );
 
+  const nonExtractableKey = await crypto.subtle.importKey(
+    "pkcs8",
+    pkcs8Bytes,
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    ["deriveKey", "deriveBits"]
+  );
   pkcs8Bytes.fill(0);
   return {
     publicKeyJwkString: JSON.stringify(publicJwk),
@@ -116,11 +123,11 @@ export async function createUserKeyBundle(password) {
       ct: bytesToBase64(wrappedCipher),
     }),
     keySaltB64: bytesToBase64(salt),
-    privateKey: keyPair.privateKey,
+    privateKey: nonExtractableKey,
   };
 }
 
-/** Re-wrap or unwrap the user's ECDH private key locally using their account password. */
+/** Unwrap the user's ECDH private key locally as a non-extractable CryptoKey. */
 export async function unwrapPrivateKeyFromBundle(encryptedPrivateKeyJson, keySaltB64, password) {
   const payload =
     typeof encryptedPrivateKeyJson === "string"
@@ -129,35 +136,143 @@ export async function unwrapPrivateKeyFromBundle(encryptedPrivateKeyJson, keySal
   const salt = base64ToBytes(keySaltB64);
   const kek = await derivePasswordKek(password, salt);
 
-  const pkcs8Bytes = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: base64ToBytes(payload.iv) },
-    kek,
-    base64ToBytes(payload.ct)
+  const pkcs8Bytes = new Uint8Array(
+    await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: base64ToBytes(payload.iv) },
+      kek,
+      base64ToBytes(payload.ct)
+    )
   );
 
-  return crypto.subtle.importKey(
-    "pkcs8",
-    pkcs8Bytes,
-    { name: "ECDH", namedCurve: "P-256" },
-    true,
-    ["deriveKey", "deriveBits"]
-  );
+  try {
+    return await crypto.subtle.importKey(
+      "pkcs8",
+      pkcs8Bytes,
+      { name: "ECDH", namedCurve: "P-256" },
+      false,
+      ["deriveKey", "deriveBits"]
+    );
+  } finally {
+    pkcs8Bytes.fill(0);
+  }
 }
 
-export async function exportPrivateKeyJwkString(privateKey) {
-  const jwk = await crypto.subtle.exportKey("jwk", privateKey);
-  return JSON.stringify(jwk);
+/** Re-wrap the user's existing ECDH private key under a new password without changing their identity keypair. */
+export async function rewrapPrivateKeyForPasswordChange(
+  encryptedPrivateKeyJson,
+  keySaltB64,
+  currentPassword,
+  newPassword
+) {
+  const payload =
+    typeof encryptedPrivateKeyJson === "string"
+      ? JSON.parse(encryptedPrivateKeyJson)
+      : encryptedPrivateKeyJson;
+  const oldKek = await derivePasswordKek(currentPassword, base64ToBytes(keySaltB64));
+  const pkcs8Bytes = new Uint8Array(
+    await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: base64ToBytes(payload.iv) },
+      oldKek,
+      base64ToBytes(payload.ct)
+    )
+  );
+
+  try {
+    const nextSalt = crypto.getRandomValues(new Uint8Array(16));
+    const nextWrapIv = crypto.getRandomValues(new Uint8Array(12));
+    const nextKek = await derivePasswordKek(newPassword, nextSalt);
+    const wrappedCipher = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv: nextWrapIv },
+      nextKek,
+      pkcs8Bytes
+    );
+    const nonExtractableKey = await crypto.subtle.importKey(
+      "pkcs8",
+      pkcs8Bytes,
+      { name: "ECDH", namedCurve: "P-256" },
+      false,
+      ["deriveKey", "deriveBits"]
+    );
+    return {
+      encryptedPrivateKeyJson: JSON.stringify({
+        iv: bytesToBase64(nextWrapIv),
+        ct: bytesToBase64(wrappedCipher),
+      }),
+      keySaltB64: bytesToBase64(nextSalt),
+      privateKey: nonExtractableKey,
+    };
+  } finally {
+    pkcs8Bytes.fill(0);
+  }
 }
 
-export async function importPrivateKeyJwkString(jwkStr) {
-  const jwk = JSON.parse(jwkStr);
-  return crypto.subtle.importKey(
-    "jwk",
-    jwk,
-    { name: "ECDH", namedCurve: "P-256" },
-    true,
-    ["deriveKey", "deriveBits"]
-  );
+const IDB_NAME = "trustvault_e2ee";
+const IDB_STORE = "keys";
+
+function openKeyDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB unavailable"));
+      return;
+    }
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+        req.result.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function saveCachedPrivateKey(userId, privateKey) {
+  if (!userId || !privateKey) return;
+  try {
+    const db = await openKeyDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put(privateKey, userId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Fallback to in-memory React state only
+  }
+}
+
+export async function loadCachedPrivateKey(userId) {
+  if (!userId) return null;
+  try {
+    const db = await openKeyDb();
+    const key = await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(userId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return key instanceof CryptoKey ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteCachedPrivateKey(userId) {
+  if (!userId) return;
+  try {
+    const db = await openKeyDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).delete(userId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Ignore
+  }
 }
 
 /**
@@ -304,7 +419,7 @@ export async function unwrapDocumentDek(doc, { privateKey, userPublicKey, linkSe
   throw new Error("Unable to locate a decryption key for this document.");
 }
 
-export async function decryptFileBytes(cipherBuffer, ivB64, dekBytes) {
+export async function decryptFileBytes(cipherBuffer, ivB64, dekBytes, expectedSha256 = "") {
   const dekKey = await crypto.subtle.importKey(
     "raw",
     dekBytes,
@@ -312,11 +427,18 @@ export async function decryptFileBytes(cipherBuffer, ivB64, dekBytes) {
     false,
     ["decrypt"]
   );
-  return crypto.subtle.decrypt(
+  const plainBuffer = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: base64ToBytes(ivB64) },
     dekKey,
     cipherBuffer
   );
+  if (expectedSha256) {
+    const actualSha = await sha256Hex(plainBuffer);
+    if (actualSha !== expectedSha256.toLowerCase()) {
+      throw new Error("Integrity verification failed: decrypted file checksum mismatch.");
+    }
+  }
+  return plainBuffer;
 }
 
 export function resolveSafeViewerMime(mimeType) {
@@ -373,7 +495,12 @@ export async function downloadSecureDocument({
       linkSecret,
     });
     try {
-      const plainBuffer = await decryptFileBytes(cipherBuffer, doc.encryption_iv, dekBytes);
+      const plainBuffer = await decryptFileBytes(
+        cipherBuffer,
+        doc.encryption_iv,
+        dekBytes,
+        doc.plaintext_sha256 || ""
+      );
       outputBlob = new Blob([plainBuffer], {
         type: doc.mime_type || "application/octet-stream",
       });

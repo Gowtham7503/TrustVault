@@ -83,6 +83,13 @@ export const api = {
   login: (payload) => apiRequest("/api/auth/login", { method: "POST", body: payload }),
   register: (payload) => apiRequest("/api/auth/register", { method: "POST", body: payload }),
   logout: () => apiRequest("/api/auth/logout", { method: "POST" }),
+  changePassword: (payload) =>
+    apiRequest("/api/auth/change-password", { method: "POST", body: payload }),
+  listSessions: () => apiRequest("/api/auth/sessions"),
+  revokeSession: (sessionId) =>
+    apiRequest(`/api/auth/sessions/${sessionId}`, { method: "DELETE" }),
+  revokeOtherSessions: () =>
+    apiRequest("/api/auth/sessions/revoke-others", { method: "POST" }),
   saveE2eeKeys: (payload) => apiRequest("/api/auth/keys", { method: "PUT", body: payload }),
   getUserPublicKey: (email) =>
     apiRequest(`/api/auth/public-key?email=${encodeURIComponent(email)}`),
@@ -141,6 +148,8 @@ export const api = {
     if (params.action && params.action !== "ALL") qs.set("action", params.action);
     if (params.document_id) qs.set("document_id", params.document_id);
     if (params.q) qs.set("q", params.q);
+    if (params.before_sequence) qs.set("before_sequence", params.before_sequence);
+    if (params.limit) qs.set("limit", params.limit);
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return apiRequest(`/api/audit-logs${suffix}`);
   },

@@ -238,3 +238,93 @@ def test_auth_session_endpoint_and_bearer_fallback_revocation(app):
         bearer_client.get("/api/folders/vault", headers={"Authorization": f"Bearer {token2}"}).status_code
         == 200
     )
+
+
+def test_session_management_password_change_and_audit_cursor_pagination(app):
+    # Register user and open two distinct sessions
+    c1, reg_user_data = register_user(app, "sessions-user@example.com", password="OldPassword123!")
+    assert reg_user_data["email"] == "sessions-user@example.com"
+
+    c2 = app.test_client()
+    login2 = c2.post(
+        "/api/auth/login",
+        json={"email": "sessions-user@example.com", "password": "OldPassword123!"},
+    )
+    assert login2.status_code == 200
+
+    c3 = app.test_client()
+    login3 = c3.post(
+        "/api/auth/login",
+        json={"email": "sessions-user@example.com", "password": "OldPassword123!"},
+    )
+    assert login3.status_code == 200
+
+    # List sessions from c1 -> should have 3 active sessions
+    list_res = c1.get("/api/auth/sessions")
+    assert list_res.status_code == 200
+    sessions = list_res.get_json()["sessions"]
+    assert len(sessions) == 3
+    other_sessions = [s for s in sessions if not s["is_current"]]
+    assert len(other_sessions) == 2
+
+    # Revoke one specific session -> count drops from 3 to 2 while c1 stays valid
+    target_id = other_sessions[0]["id"]
+    rev_res = c1.delete(f"/api/auth/sessions/{target_id}")
+    assert rev_res.status_code == 200
+    assert len(c1.get("/api/auth/sessions").get_json()["sessions"]) == 2
+
+    # Revoke all remaining other sessions
+    rev_others = c1.post("/api/auth/sessions/revoke-others")
+    assert rev_others.status_code == 200
+    assert c2.get("/api/folders/vault").status_code == 401
+    assert c3.get("/api/folders/vault").status_code == 401
+    assert len(c1.get("/api/auth/sessions").get_json()["sessions"]) == 1
+
+    # Wrong current password rejected
+    bad_pw = c1.post(
+        "/api/auth/change-password",
+        json={"current_password": "WrongPassword!", "new_password": "NewStrongPassword123!"},
+    )
+    assert bad_pw.status_code == 401
+
+    # Valid password change with re-wrapped key bundle updates E2EE metadata & keeps current session active
+    ok_pw = c1.post(
+        "/api/auth/change-password",
+        json={
+            "current_password": "OldPassword123!",
+            "new_password": "NewStrongPassword123!",
+            "encrypted_private_key": "rewrapped-priv-b64",
+            "key_salt": "new-salt-b64",
+        },
+    )
+    assert ok_pw.status_code == 200
+    assert ok_pw.get_json()["user"]["key_salt"] == "new-salt-b64"
+
+    # Old password no longer logs in; new password works
+    assert (
+        app.test_client()
+        .post("/api/auth/login", json={"email": "sessions-user@example.com", "password": "OldPassword123!"})
+        .status_code
+        == 401
+    )
+    relogin = app.test_client().post(
+        "/api/auth/login",
+        json={"email": "sessions-user@example.com", "password": "NewStrongPassword123!"},
+    )
+    assert relogin.status_code == 200
+
+    # Verify audit-logs cursor pagination returns disjoint pages with has_more
+    page1 = c1.get("/api/audit-logs?limit=2")
+    assert page1.status_code == 200
+    p1_data = page1.get_json()
+    assert len(p1_data["logs"]) == 2
+    assert p1_data["has_more"] is True
+    cursor = p1_data["next_before_sequence"]
+    assert cursor == p1_data["logs"][-1]["sequence_num"]
+
+    page2 = c1.get(f"/api/audit-logs?limit=2&before_sequence={cursor}")
+    assert page2.status_code == 200
+    p2_data = page2.get_json()
+    assert len(p2_data["logs"]) >= 1
+    assert all(entry["sequence_num"] < cursor for entry in p2_data["logs"])
+

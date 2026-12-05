@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from flask import Blueprint, Response, g, jsonify, request
 from ..extensions import db
 from ..models import Document, DocumentShare, DocumentShareLink, User
@@ -309,6 +309,25 @@ def create_share_link(doc_id: str):
     if doc.is_e2ee and not encrypted_dek:
         return jsonify({"error": "Encrypted DEK is required for E2EE document share links"}), 400
 
+    expires_at = None
+    if data.get("expires_in_hours") not in (None, ""):
+        try:
+            hours = float(data["expires_in_hours"])
+        except (TypeError, ValueError):
+            return jsonify({"error": "expires_in_hours must be a positive number"}), 400
+        if hours <= 0 or hours > 8760:
+            return jsonify({"error": "expires_in_hours must be between 0 and 8760"}), 400
+        expires_at = datetime.now(timezone.utc) + timedelta(hours=hours)
+
+    max_views = None
+    if data.get("max_views") not in (None, ""):
+        try:
+            max_views = int(data["max_views"])
+        except (TypeError, ValueError):
+            return jsonify({"error": "max_views must be a positive integer"}), 400
+        if max_views < 1 or max_views > 10000:
+            return jsonify({"error": "max_views must be between 1 and 10000"}), 400
+
     link = DocumentShareLink(
         document_id=doc.id,
         created_by_user_id=user.id,
@@ -316,6 +335,8 @@ def create_share_link(doc_id: str):
         permission=permission,
         link_token=secrets.token_urlsafe(32),
         encrypted_dek=encrypted_dek,
+        expires_at=expires_at,
+        max_views=max_views,
     )
     db.session.add(link)
     db.session.flush()
@@ -437,6 +458,10 @@ def _resolve_active_token(token: str, user: User):
             return None, None, "share_link", None, "document_not_found"
         if link.revoked_at is not None:
             return doc, None, "share_link", link, "share_link_revoked"
+        if link.is_expired:
+            return doc, None, "share_link", link, "share_link_expired"
+        if link.is_view_limit_reached:
+            return doc, None, "share_link", link, "share_link_view_limit_reached"
         return doc, link.permission, "share_link", link, None
 
     return None, None, "share_token", None, "invalid_share_token"
@@ -476,7 +501,7 @@ def resolve_share_token(share_token: str):
 @require_auth
 def view_via_share_token(share_token: str):
     user = g.current_user
-    doc, effective_perm, token_kind, _token_obj, err = _resolve_active_token(share_token, user)
+    doc, effective_perm, token_kind, token_obj, err = _resolve_active_token(share_token, user)
     if err:
         if doc:
             record_audit_event(
@@ -504,6 +529,9 @@ def view_via_share_token(share_token: str):
     )
     if resp is None:
         return jsonify({"error": "Stored file is unavailable"}), 404
+
+    if isinstance(token_obj, DocumentShareLink):
+        token_obj.view_count = (token_obj.view_count or 0) + 1
 
     record_audit_event(
         actor_id=user.id,

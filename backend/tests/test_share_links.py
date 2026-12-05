@@ -1,4 +1,7 @@
 import io
+from datetime import datetime, timedelta, timezone
+from app import db
+from app.models import DocumentShareLink
 from tests.conftest import register_user
 
 
@@ -90,3 +93,67 @@ def test_file_share_link_lifecycle_isolation_and_permissions(app):
     assert recipient.get(f"/api/shares/{token}").status_code == 403
     assert recipient.get(f"/api/shares/{token}/view").status_code == 403
     assert recipient.get(f"/api/shares/{token}/download").status_code == 403
+
+
+def test_share_link_expiration_and_max_views_limits(app):
+    owner, _ = register_user(app, "limits-owner@example.com", full_name="Limits Owner")
+    viewer, _ = register_user(app, "limits-viewer@example.com", full_name="Limits Viewer")
+
+    up = _upload(owner, filename="once.txt", content=b"Read once secret", title="Once Doc")
+    assert up.status_code == 201
+    doc_id = up.get_json()["document"]["id"]
+
+    # Reject non-positive limits
+    assert (
+        owner.post(f"/api/documents/{doc_id}/links", json={"permission": "view", "max_views": 0}).status_code
+        == 400
+    )
+    assert (
+        owner.post(f"/api/documents/{doc_id}/links", json={"permission": "view", "expires_in_hours": -2}).status_code
+        == 400
+    )
+
+    # Create link with max_views=1 and expires_in_hours=24
+    res = owner.post(
+        f"/api/documents/{doc_id}/links",
+        json={"permission": "view", "max_views": 1, "expires_in_hours": 24},
+    )
+    assert res.status_code == 201
+    link = res.get_json()["link"]
+    token = link["link_token"]
+    assert link["max_views"] == 1
+    assert link["view_count"] == 0
+    assert link["expires_at"] is not None
+
+    # First view succeeds and increments view_count
+    v1 = viewer.get(f"/api/shares/{token}/view")
+    assert v1.status_code == 200
+    assert v1.data == b"Read once secret"
+
+    # Second view & resolve immediately refused with 403
+    v2 = viewer.get(f"/api/shares/{token}/view")
+    assert v2.status_code == 403
+    assert viewer.get(f"/api/shares/{token}").status_code == 403
+
+    # Expired link test
+    res2 = owner.post(
+        f"/api/documents/{doc_id}/links",
+        json={"permission": "view", "expires_in_hours": 1},
+    )
+    assert res2.status_code == 201
+    lk2 = res2.get_json()["link"]
+    with app.app_context():
+        db_link = db.session.get(DocumentShareLink, lk2["id"])
+        db_link.expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+        db.session.commit()
+
+    exp_res = viewer.get(f"/api/shares/{lk2['link_token']}")
+    assert exp_res.status_code == 403
+    assert "revoked or unauthorized" in exp_res.get_json()["error"].lower()
+
+    # Owner's link listing reports expiration status
+    links_list = owner.get(f"/api/documents/{doc_id}/links").get_json()["links"]
+    lk2_entry = next(lk for lk in links_list if lk["id"] == lk2["id"])
+    assert lk2_entry["is_expired"] is True
+    assert lk2_entry["is_active"] is False
+

@@ -22,6 +22,15 @@ def list_audit_logs():
         raw_limit = 200
     limit = max(1, min(raw_limit, 500))
 
+    try:
+        before_seq = (
+            int(request.args["before_sequence"])
+            if request.args.get("before_sequence")
+            else None
+        )
+    except (TypeError, ValueError):
+        before_seq = None
+
     query = AuditLog.query
 
     if user.role != "admin":
@@ -39,6 +48,9 @@ def list_audit_logs():
     if doc_id_filter:
         query = query.filter(AuditLog.document_id == doc_id_filter)
 
+    if before_seq is not None:
+        query = query.filter(AuditLog.sequence_num < before_seq)
+
     if search:
         pattern = f"%{search}%"
         query = query.filter(
@@ -50,8 +62,17 @@ def list_audit_logs():
             )
         )
 
-    logs = query.order_by(AuditLog.sequence_num.desc()).limit(limit).all()
-    return jsonify({"logs": [entry.to_dict() for entry in logs]}), 200
+    rows = query.order_by(AuditLog.sequence_num.desc()).limit(limit + 1).all()
+    has_more = len(rows) > limit
+    logs = rows[:limit]
+    next_before = logs[-1].sequence_num if (has_more and logs) else None
+    return jsonify(
+        {
+            "logs": [entry.to_dict() for entry in logs],
+            "has_more": has_more,
+            "next_before_sequence": next_before,
+        }
+    ), 200
 
 
 @audit_bp.route("/documents/<doc_id>/audit", methods=["GET"])

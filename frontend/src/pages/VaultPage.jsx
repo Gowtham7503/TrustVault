@@ -187,8 +187,9 @@ export default function VaultPage() {
 
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [uploadTitle, setUploadTitle] = useState("");
-  const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedFiles, setSelectedFiles] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState("");
 
   const [moveDoc, setMoveDoc] = useState(null);
   const [moveDestId, setMoveDestId] = useState("");
@@ -288,21 +289,51 @@ export default function VaultPage() {
   const parentBreadcrumb =
     breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2] : null;
 
+  const folderPathMap = useMemo(() => {
+    const byId = new Map();
+    allFolders.forEach((f) => byId.set(f.id, f));
+    const paths = new Map();
+    for (const folder of allFolders) {
+      const parts = [];
+      const seen = new Set();
+      let cur = folder;
+      while (cur && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        parts.unshift(cur.name);
+        cur = cur.parent_id ? byId.get(cur.parent_id) : null;
+      }
+      paths.set(folder.id, parts.join(" / "));
+    }
+    return paths;
+  }, [allFolders]);
+
+  const isGlobalSearch = Boolean(searchQuery.trim());
+
   const filteredFolders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return folders;
-    return folders.filter((f) => f.name.toLowerCase().includes(q));
-  }, [folders, searchQuery]);
+    return allFolders
+      .filter((f) => f.name.toLowerCase().includes(q))
+      .map((f) => ({
+        ...f,
+        searchPath: f.parent_id ? folderPathMap.get(f.parent_id) || "My Vault" : "My Vault",
+      }));
+  }, [folders, allFolders, folderPathMap, searchQuery]);
 
   const filteredDocuments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return documents;
-    return documents.filter(
-      (d) =>
-        d.title.toLowerCase().includes(q) ||
-        d.original_filename.toLowerCase().includes(q)
-    );
-  }, [documents, searchQuery]);
+    return allDocuments
+      .filter(
+        (d) =>
+          d.title.toLowerCase().includes(q) ||
+          d.original_filename.toLowerCase().includes(q)
+      )
+      .map((d) => ({
+        ...d,
+        searchPath: d.folder_id ? folderPathMap.get(d.folder_id) || "Folder" : "My Vault",
+      }));
+  }, [documents, allDocuments, folderPathMap, searchQuery]);
 
   const handleCreateFolder = async (e) => {
     e.preventDefault();
@@ -376,27 +407,13 @@ export default function VaultPage() {
     }
   };
 
-  const performFileUpload = async (file, customTitle = "") => {
-    if (!file) return;
+  const performFileQueueUpload = async (filesInput, customTitle = "") => {
+    const files = Array.from(filesInput || []).filter(Boolean);
+    if (files.length === 0) return;
+
     const maxFileBytes = stats.max_file_bytes || 10 * 1024 * 1024;
     const quotaBytes = stats.quota_bytes || 100 * 1024 * 1024;
-    const usedBytes = stats.used_bytes || 0;
-
-    if (file.size === 0) {
-      setError("Uploaded file cannot be empty.");
-      return;
-    }
-    if (file.size + 16 > maxFileBytes) {
-      setError(`Each file must be ${Math.round(maxFileBytes / (1024 * 1024))} MB or smaller.`);
-      return;
-    }
-    if (usedBytes + file.size + 16 > quotaBytes) {
-      const remainingMb = Math.max(0, (quotaBytes - usedBytes) / (1024 * 1024)).toFixed(2);
-      setError(
-        `Storage limit exceeded: maximum ${Math.round(quotaBytes / (1024 * 1024))} MB allowed per user (${remainingMb} MB remaining).`
-      );
-      return;
-    }
+    let runningUsedBytes = stats.used_bytes || 0;
 
     if (!isWebCryptoAvailable()) {
       setError("End-to-end encryption requires HTTPS or localhost.");
@@ -410,45 +427,84 @@ export default function VaultPage() {
     setUploading(true);
     setError("");
     setNotice("");
+    let uploadedCount = 0;
+    const errors = [];
+
     try {
-      const { encryptedBlob, ivB64, ownerWrappedDek, plaintextSha256 } =
-        await encryptFileWithUniqueDek(file, user.public_key, privateKey);
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        setUploadProgress(`Encrypting & uploading (${i + 1}/${files.length}): ${file.name}`);
 
-      const formData = new FormData();
-      formData.append("file", encryptedBlob, "encrypted.bin");
-      formData.append("original_filename", file.name);
-      formData.append("mime_type", file.type || "application/octet-stream");
-      formData.append("is_e2ee", "true");
-      formData.append("encryption_alg", "AES-256-GCM");
-      formData.append("encryption_iv", ivB64);
-      formData.append("owner_wrapped_dek", ownerWrappedDek);
-      formData.append("plaintext_sha256", plaintextSha256);
-      if (customTitle.trim()) formData.append("title", customTitle.trim());
-      if (currentFolderId) formData.append("folder_id", currentFolderId);
+        if (file.size === 0) {
+          errors.push(`${file.name}: file cannot be empty.`);
+          continue;
+        }
+        if (file.size + 16 > maxFileBytes) {
+          errors.push(
+            `${file.name}: exceeds ${Math.round(maxFileBytes / (1024 * 1024))} MB per-file limit.`
+          );
+          continue;
+        }
+        if (runningUsedBytes + file.size + 16 > quotaBytes) {
+          const remainingMb = Math.max(0, (quotaBytes - runningUsedBytes) / (1024 * 1024)).toFixed(2);
+          errors.push(`${file.name}: exceeds storage quota (${remainingMb} MB remaining).`);
+          continue;
+        }
 
-      await api.uploadDocument(formData);
+        try {
+          const { encryptedBlob, ivB64, ownerWrappedDek, plaintextSha256 } =
+            await encryptFileWithUniqueDek(file, user.public_key, privateKey);
+
+          const formData = new FormData();
+          formData.append("file", encryptedBlob, "encrypted.bin");
+          formData.append("original_filename", file.name);
+          formData.append("mime_type", file.type || "application/octet-stream");
+          formData.append("is_e2ee", "true");
+          formData.append("encryption_alg", "AES-256-GCM");
+          formData.append("encryption_iv", ivB64);
+          formData.append("owner_wrapped_dek", ownerWrappedDek);
+          formData.append("plaintext_sha256", plaintextSha256);
+          if (files.length === 1 && customTitle.trim()) {
+            formData.append("title", customTitle.trim());
+          }
+          if (currentFolderId) formData.append("folder_id", currentFolderId);
+
+          await api.uploadDocument(formData);
+          runningUsedBytes += file.size + 16;
+          uploadedCount += 1;
+        } catch (err) {
+          errors.push(`${file.name}: ${err.message}`);
+        }
+      }
+
       setUploadTitle("");
-      setSelectedFile(null);
+      setSelectedFiles([]);
       setUploadModalOpen(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
-      setNotice(
-        `"${customTitle.trim() || file.name}" encrypted with unique AES-256-GCM DEK and stored privately.`
-      );
-      await fetchHierarchy();
-    } catch (err) {
-      setError(err.message);
+      if (uploadedCount > 0) {
+        setNotice(
+          uploadedCount === 1 && files.length === 1
+            ? `"${customTitle.trim() || files[0].name}" encrypted with unique AES-256-GCM DEK and stored privately.`
+            : `${uploadedCount} of ${files.length} files encrypted with unique AES-256-GCM DEKs and stored privately.`
+        );
+        await fetchHierarchy();
+      }
+      if (errors.length > 0) {
+        setError(errors.join(" "));
+      }
     } finally {
       setUploading(false);
+      setUploadProgress("");
     }
   };
 
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedFile) {
-      setError("Please select a file to upload.");
+    if (selectedFiles.length === 0) {
+      setError("Please select one or more files to upload.");
       return;
     }
-    await performFileUpload(selectedFile, uploadTitle);
+    await performFileQueueUpload(selectedFiles, uploadTitle);
   };
 
   const handleDeleteDoc = async (doc) => {
@@ -515,13 +571,13 @@ export default function VaultPage() {
     <AppShell
       searchValue={searchQuery}
       onSearchChange={setSearchQuery}
-      searchPlaceholder={`Search in ${currentFolderName}...`}
+      searchPlaceholder="Search files and folders across vault..."
       onNewFolder={() => {
         setNewFolderName("");
         setNewFolderOpen(true);
       }}
       onUploadFile={() => {
-        setSelectedFile(null);
+        setSelectedFiles([]);
         setUploadTitle("");
         setUploadModalOpen(true);
       }}
@@ -539,8 +595,8 @@ export default function VaultPage() {
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          const dropped = e.dataTransfer.files?.[0];
-          if (dropped) performFileUpload(dropped);
+          const droppedFiles = Array.from(e.dataTransfer.files || []);
+          if (droppedFiles.length > 0) performFileQueueUpload(droppedFiles);
         }}
       >
         {/* Top Title + Drive Segmented List/Grid Toggle */}
@@ -694,10 +750,11 @@ export default function VaultPage() {
 
         {error && <div className="alert alert-error">{error}</div>}
         {notice && <div className="alert alert-success">{notice}</div>}
+        {uploadProgress && <div className="alert alert-info">{uploadProgress}</div>}
 
         {dragging && (
           <div className="fm-drop-banner">
-            Drop file here to upload privately into <strong>{currentFolderName}</strong>
+            Drop files here to encrypt &amp; upload privately into <strong>{currentFolderName}</strong>
           </div>
         )}
 
@@ -709,7 +766,7 @@ export default function VaultPage() {
             <div className="fm-empty-box">
               <FolderOpen size={38} color="#94a3b8" />
               <div style={{ fontWeight: 700, fontSize: "1.02rem", marginTop: 10 }}>
-                {searchQuery ? "No matching items in this folder" : `${currentFolderName} is empty`}
+                {isGlobalSearch ? "No matching items in vault" : `${currentFolderName} is empty`}
               </div>
               <div style={{ fontSize: "0.86rem", color: "#64748b", margin: "4px 0 18px" }}>
                 Use <strong>+ New</strong> on the left or drag &amp; drop a confidential file here.
@@ -747,7 +804,12 @@ export default function VaultPage() {
                           <span className={`fm-mini-icon fm-mini-icon--${accent}`}>
                             <Folder size={15} />
                           </span>
-                          <span className="fm-item-name">{folder.name}</span>
+                          <div>
+                            <span className="fm-item-name">{folder.name}</span>
+                            {isGlobalSearch && folder.searchPath && (
+                              <div className="fm-item-sub">In {folder.searchPath}</div>
+                            )}
+                          </div>
                         </div>
                       </td>
                       <td>
@@ -795,7 +857,10 @@ export default function VaultPage() {
                           </span>
                           <div>
                             <div className="fm-item-name">{doc.title}</div>
-                            <div className="fm-item-sub">{doc.original_filename}</div>
+                            <div className="fm-item-sub">
+                              {doc.original_filename}
+                              {isGlobalSearch && doc.searchPath ? ` • ${doc.searchPath}` : ""}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -1054,7 +1119,7 @@ export default function VaultPage() {
             <form className="modal-body" onSubmit={handleUploadSubmit}>
               <div className="form-field">
                 <label className="form-label" htmlFor="upload-title-input">
-                  Document Title (optional)
+                  Document Title (optional, single file only)
                 </label>
                 <input
                   id="upload-title-input"
@@ -1062,22 +1127,34 @@ export default function VaultPage() {
                   className="form-input"
                   placeholder="Defaults to file name"
                   value={uploadTitle}
+                  disabled={selectedFiles.length > 1}
                   onChange={(e) => setUploadTitle(e.target.value)}
                 />
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="vault-file-input">
-                  Select File (max {Math.round((stats.max_file_bytes || 10 * 1024 * 1024) / (1024 * 1024))} MB/file,{" "}
+                  Select File(s) (max {Math.round((stats.max_file_bytes || 10 * 1024 * 1024) / (1024 * 1024))} MB/file,{" "}
                   {Math.round((stats.quota_bytes || 100 * 1024 * 1024) / (1024 * 1024))} MB total limit)
                 </label>
                 <input
                   ref={fileInputRef}
                   id="vault-file-input"
                   type="file"
+                  multiple
                   required
                   className="form-input"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                  onChange={(e) => setSelectedFiles(Array.from(e.target.files || []))}
                 />
+                {selectedFiles.length > 1 && (
+                  <div style={{ fontSize: "0.78rem", color: "#4b50ff", marginTop: 4 }}>
+                    {selectedFiles.length} files queued for encrypted upload
+                  </div>
+                )}
+                {uploadProgress && (
+                  <div style={{ fontSize: "0.78rem", color: "#0f766e", marginTop: 4 }}>
+                    {uploadProgress}
+                  </div>
+                )}
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
                 <button
@@ -1090,10 +1167,14 @@ export default function VaultPage() {
                 <button
                   type="submit"
                   className="btn btn-primary"
-                  disabled={uploading || !selectedFile}
+                  disabled={uploading || selectedFiles.length === 0}
                 >
                   <Upload size={15} />
-                  {uploading ? "Uploading..." : "Upload Private"}
+                  {uploading
+                    ? "Encrypting & Uploading..."
+                    : selectedFiles.length > 1
+                      ? `Upload ${selectedFiles.length} Files`
+                      : "Upload Private"}
                 </button>
               </div>
             </form>

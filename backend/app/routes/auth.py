@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from flask import Blueprint, Response, g, jsonify, make_response, request
 from werkzeug.security import check_password_hash, generate_password_hash
 from ..extensions import db
-from ..models import AuditLog, User
+from ..models import AuditLog, Session, User
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import (
     clear_session_cookie,
@@ -217,6 +217,128 @@ def lookup_public_key():
             "public_key": target.public_key,
         }
     ), 200
+
+
+@auth_bp.route("/change-password", methods=["POST"])
+@require_auth
+def change_password():
+    user = g.current_user
+    data = request.get_json(silent=True) or {}
+    current_password = data.get("current_password") or ""
+    new_password = data.get("new_password") or ""
+
+    if not current_password or not check_password_hash(user.password_hash, current_password):
+        return jsonify({"error": "Current password is incorrect"}), 401
+    if len(new_password) < 8:
+        return jsonify({"error": "New password must be at least 8 characters long"}), 400
+
+    public_key = (data.get("public_key") or "").strip() or None
+    encrypted_private_key = (data.get("encrypted_private_key") or "").strip() or None
+    key_salt = (data.get("key_salt") or "").strip()[:64] or None
+    if public_key and not _is_valid_ec_public_jwk(public_key):
+        return jsonify({"error": "Invalid E2EE public key format"}), 400
+
+    user.password_hash = generate_password_hash(new_password)
+    if encrypted_private_key and key_salt:
+        if public_key:
+            user.public_key = public_key
+        user.encrypted_private_key = encrypted_private_key
+        user.key_salt = key_salt
+
+    now = datetime.now(timezone.utc)
+    revoked_count = (
+        Session.query.filter(
+            Session.user_id == user.id,
+            Session.id != g.current_session.id,
+            Session.revoked_at.is_(None),
+        ).update({"revoked_at": now}, synchronize_session=False)
+    )
+
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="PASSWORD_CHANGE",
+        details={"revoked_other_sessions": revoked_count, "ip": _client_ip()},
+    )
+    db.session.commit()
+    return jsonify(
+        {
+            "message": "Password updated and other active sessions signed out.",
+            "user": user.to_dict(include_key_bundle=True),
+        }
+    ), 200
+
+
+@auth_bp.route("/sessions", methods=["GET"])
+@require_auth
+def list_sessions():
+    user = g.current_user
+    now = datetime.now(timezone.utc)
+    active = (
+        Session.query.filter(
+            Session.user_id == user.id,
+            Session.revoked_at.is_(None),
+            Session.expires_at > now,
+        )
+        .order_by(Session.created_at.desc())
+        .all()
+    )
+    return jsonify(
+        {
+            "sessions": [
+                {
+                    "id": s.id,
+                    "ip_address": s.ip_address,
+                    "user_agent": s.user_agent,
+                    "created_at": s.created_at.isoformat() if s.created_at else None,
+                    "expires_at": s.expires_at.isoformat() if s.expires_at else None,
+                    "is_current": s.id == g.current_session.id,
+                }
+                for s in active
+            ]
+        }
+    ), 200
+
+
+@auth_bp.route("/sessions/<session_id>", methods=["DELETE"])
+@require_auth
+def revoke_single_session(session_id: str):
+    user = g.current_user
+    target = Session.query.filter_by(id=session_id, user_id=user.id).first()
+    if not target:
+        return jsonify({"error": "Session not found"}), 404
+    if target.revoked_at is None:
+        target.revoked_at = datetime.now(timezone.utc)
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="SESSION_REVOKE",
+            details={"session_id": target.id, "ip": _client_ip()},
+        )
+        db.session.commit()
+    return jsonify({"message": "Session revoked"}), 200
+
+
+@auth_bp.route("/sessions/revoke-others", methods=["POST"])
+@require_auth
+def revoke_other_sessions():
+    user = g.current_user
+    now = datetime.now(timezone.utc)
+    revoked_count = (
+        Session.query.filter(
+            Session.user_id == user.id,
+            Session.id != g.current_session.id,
+            Session.revoked_at.is_(None),
+        ).update({"revoked_at": now}, synchronize_session=False)
+    )
+    record_audit_event(
+        actor_id=user.id,
+        actor_email=user.email,
+        action="SESSION_REVOKE",
+        details={"revoked_others_count": revoked_count, "ip": _client_ip()},
+    )
+    db.session.commit()
+    return jsonify({"revoked_count": revoked_count, "message": "Signed out other devices"}), 200
 
 
 @auth_bp.route("/avatar", methods=["POST"])

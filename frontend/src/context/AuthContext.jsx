@@ -2,41 +2,15 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { api, clearSessionToken, setSessionToken } from "../api/client";
 import {
   createUserKeyBundle,
-  exportPrivateKeyJwkString,
-  importPrivateKeyJwkString,
+  deleteCachedPrivateKey,
   isWebCryptoAvailable,
+  loadCachedPrivateKey,
+  rewrapPrivateKeyForPasswordChange,
+  saveCachedPrivateKey,
   unwrapPrivateKeyFromBundle,
 } from "../utils/e2ee";
 
 const AuthContext = createContext(null);
-const SESSION_KEY_PREFIX = "tv_e2ee_pk_";
-
-function readCachedPrivateKey(userId) {
-  if (!userId) return null;
-  try {
-    return sessionStorage.getItem(`${SESSION_KEY_PREFIX}${userId}`);
-  } catch {
-    return null;
-  }
-}
-
-async function cachePrivateKey(userId, privateKey) {
-  if (!userId || !privateKey) return;
-  try {
-    const jwkStr = await exportPrivateKeyJwkString(privateKey);
-    sessionStorage.setItem(`${SESSION_KEY_PREFIX}${userId}`, jwkStr);
-  } catch {
-    // Ignore restricted sessionStorage contexts
-  }
-}
-
-function clearCachedPrivateKey(userId) {
-  try {
-    if (userId) sessionStorage.removeItem(`${SESSION_KEY_PREFIX}${userId}`);
-  } catch {
-    // Ignore
-  }
-}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -48,18 +22,8 @@ export function AuthProvider({ children }) {
       setPrivateKey(null);
       return;
     }
-    const cached = readCachedPrivateKey(userObj.id);
-    if (!cached) {
-      setPrivateKey(null);
-      return;
-    }
-    try {
-      const key = await importPrivateKeyJwkString(cached);
-      setPrivateKey(key);
-    } catch {
-      clearCachedPrivateKey(userObj.id);
-      setPrivateKey(null);
-    }
+    const key = await loadCachedPrivateKey(userObj.id);
+    setPrivateKey(key);
   }, []);
 
   const refreshMe = useCallback(async () => {
@@ -96,7 +60,7 @@ export function AuthProvider({ children }) {
           password
         );
         setPrivateKey(key);
-        await cachePrivateKey(userObj.id, key);
+        await saveCachedPrivateKey(userObj.id, key);
         return userObj;
       } catch {
         setPrivateKey(null);
@@ -113,7 +77,7 @@ export function AuthProvider({ children }) {
     });
     setUser(updated.user);
     setPrivateKey(bundle.privateKey);
-    await cachePrivateKey(updated.user.id, bundle.privateKey);
+    await saveCachedPrivateKey(updated.user.id, bundle.privateKey);
     return updated.user;
   };
 
@@ -142,7 +106,7 @@ export function AuthProvider({ children }) {
     setUser(data.user);
     if (generatedPrivateKey) {
       setPrivateKey(generatedPrivateKey);
-      await cachePrivateKey(data.user.id, generatedPrivateKey);
+      await saveCachedPrivateKey(data.user.id, generatedPrivateKey);
     }
     return data.user;
   };
@@ -161,7 +125,7 @@ export function AuthProvider({ children }) {
           password
         );
         setPrivateKey(key);
-        await cachePrivateKey(user.id, key);
+        await saveCachedPrivateKey(user.id, key);
         return key;
       } catch {
         throw new Error("Incorrect password — unable to unwrap your vault encryption key.");
@@ -176,8 +140,47 @@ export function AuthProvider({ children }) {
     });
     setUser(updated.user);
     setPrivateKey(bundle.privateKey);
-    await cachePrivateKey(updated.user.id, bundle.privateKey);
+    await saveCachedPrivateKey(updated.user.id, bundle.privateKey);
     return bundle.privateKey;
+  };
+
+  const changePassword = async (currentPassword, newPassword) => {
+    if (!user) throw new Error("Authentication required.");
+    let rewrapped = null;
+    if (isWebCryptoAvailable() && user.has_e2ee_keys && user.encrypted_private_key && user.key_salt) {
+      rewrapped = await rewrapPrivateKeyForPasswordChange(
+        user.encrypted_private_key,
+        user.key_salt,
+        currentPassword,
+        newPassword
+      );
+    } else if (isWebCryptoAvailable()) {
+      const fresh = await createUserKeyBundle(newPassword);
+      rewrapped = {
+        publicKeyJwkString: fresh.publicKeyJwkString,
+        encryptedPrivateKeyJson: fresh.encryptedPrivateKeyJson,
+        keySaltB64: fresh.keySaltB64,
+        privateKey: fresh.privateKey,
+      };
+    }
+
+    const res = await api.changePassword({
+      current_password: currentPassword,
+      new_password: newPassword,
+      ...(rewrapped
+        ? {
+            public_key: rewrapped.publicKeyJwkString,
+            encrypted_private_key: rewrapped.encryptedPrivateKeyJson,
+            key_salt: rewrapped.keySaltB64,
+          }
+        : {}),
+    });
+    setUser(res.user);
+    if (rewrapped?.privateKey) {
+      setPrivateKey(rewrapped.privateKey);
+      await saveCachedPrivateKey(res.user.id, rewrapped.privateKey);
+    }
+    return res;
   };
 
   const logout = async () => {
@@ -186,7 +189,7 @@ export function AuthProvider({ children }) {
       await api.logout();
     } finally {
       clearSessionToken();
-      clearCachedPrivateKey(currentId);
+      await deleteCachedPrivateKey(currentId);
       setPrivateKey(null);
       setUser(null);
     }
@@ -201,6 +204,7 @@ export function AuthProvider({ children }) {
         privateKey,
         e2eeNeedsUnlock,
         unlockWithPassword,
+        changePassword,
         loading,
         login,
         register,

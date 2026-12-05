@@ -1,7 +1,9 @@
+from datetime import datetime, timezone
 from urllib.parse import unquote
 from flask import Blueprint, g, jsonify, request
+from sqlalchemy import func, or_
 from ..extensions import db
-from ..models import Document, DocumentShare, Folder
+from ..models import Document, DocumentShare, DocumentShareLink, Folder
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import require_auth
 from ..services.storage_service import delete_stored_file, get_user_storage_summary
@@ -56,14 +58,44 @@ def _browse_folder_response(user, current_folder):
         .order_by(Document.title.asc())
         .all()
     )
-    total_active_shares = sum(
-        d.shares.filter(DocumentShare.revoked_at.is_(None)).count()
-        for d in all_owned_docs
-    )
+    owned_doc_ids = [d.id for d in all_owned_docs]
+
+    share_counts_map = {}
+    link_counts_map = {}
+    if owned_doc_ids:
+        share_rows = (
+            db.session.query(DocumentShare.document_id, func.count(DocumentShare.id))
+            .filter(
+                DocumentShare.document_id.in_(owned_doc_ids),
+                DocumentShare.revoked_at.is_(None),
+            )
+            .group_by(DocumentShare.document_id)
+            .all()
+        )
+        share_counts_map = {doc_id: int(cnt) for doc_id, cnt in share_rows}
+
+        now = datetime.now(timezone.utc)
+        link_rows = (
+            db.session.query(DocumentShareLink.document_id, func.count(DocumentShareLink.id))
+            .filter(
+                DocumentShareLink.document_id.in_(owned_doc_ids),
+                DocumentShareLink.revoked_at.is_(None),
+                or_(DocumentShareLink.expires_at.is_(None), DocumentShareLink.expires_at > now),
+                or_(
+                    DocumentShareLink.max_views.is_(None),
+                    DocumentShareLink.view_count < DocumentShareLink.max_views,
+                ),
+            )
+            .group_by(DocumentShareLink.document_id)
+            .all()
+        )
+        link_counts_map = {doc_id: int(cnt) for doc_id, cnt in link_rows}
+
+    total_active_shares = sum(share_counts_map.values())
     private_count = sum(
         1
         for d in all_owned_docs
-        if d.shares.filter(DocumentShare.revoked_at.is_(None)).count() == 0
+        if share_counts_map.get(d.id, 0) == 0 and link_counts_map.get(d.id, 0) == 0
     )
     inbound_shared_count = (
         DocumentShare.query.filter_by(shared_with_user_id=user.id)
@@ -83,9 +115,23 @@ def _browse_folder_response(user, current_folder):
             "current_path": "/".join(path_segments),
             "breadcrumbs": breadcrumbs,
             "folders": [f.to_dict(include_counts=True) for f in child_folders],
-            "documents": [d.to_dict(include_share_count=True) for d in docs_in_folder],
+            "documents": [
+                d.to_dict(
+                    include_share_count=True,
+                    active_share_count_override=share_counts_map.get(d.id, 0),
+                    active_link_count_override=link_counts_map.get(d.id, 0),
+                )
+                for d in docs_in_folder
+            ],
             "all_folders": [f.to_dict() for f in all_owner_folders],
-            "all_documents": [d.to_dict(include_share_count=True) for d in all_owned_docs],
+            "all_documents": [
+                d.to_dict(
+                    include_share_count=True,
+                    active_share_count_override=share_counts_map.get(d.id, 0),
+                    active_link_count_override=link_counts_map.get(d.id, 0),
+                )
+                for d in all_owned_docs
+            ],
             "stats": {
                 "total_owned": len(all_owned_docs),
                 "private_count": private_count,

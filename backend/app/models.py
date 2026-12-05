@@ -166,7 +166,12 @@ class Document(db.Model):
         lazy="dynamic",
     )
 
-    def to_dict(self, include_share_count: bool = False) -> dict:
+    def to_dict(
+        self,
+        include_share_count: bool = False,
+        active_share_count_override=None,
+        active_link_count_override=None,
+    ) -> dict:
         data = {
             "id": self.id,
             "owner_id": self.owner_id,
@@ -187,8 +192,16 @@ class Document(db.Model):
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
         if include_share_count:
-            user_shares = self.shares.filter(DocumentShare.revoked_at.is_(None)).count()
-            link_shares = self.share_links.filter(DocumentShareLink.revoked_at.is_(None)).count()
+            user_shares = (
+                active_share_count_override
+                if active_share_count_override is not None
+                else self.shares.filter(DocumentShare.revoked_at.is_(None)).count()
+            )
+            link_shares = (
+                active_link_count_override
+                if active_link_count_override is not None
+                else self.share_links.filter(DocumentShareLink.revoked_at.is_(None)).count()
+            )
             data["active_share_count"] = user_shares + link_shares
             data["active_link_count"] = link_shares
         return data
@@ -281,6 +294,9 @@ class DocumentShareLink(db.Model):
     permission = db.Column(db.String(20), nullable=False, default="view")  # 'view' or 'download'
     link_token = db.Column(db.String(64), unique=True, nullable=False, index=True)
     encrypted_dek = db.Column(db.Text, nullable=True)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=True, index=True)
+    max_views = db.Column(db.Integer, nullable=True)
+    view_count = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = db.Column(
         db.DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
@@ -294,7 +310,20 @@ class DocumentShareLink(db.Model):
 
     document = db.relationship("Document", back_populates="share_links", lazy="joined")
 
+    @property
+    def is_expired(self) -> bool:
+        if not self.expires_at:
+            return False
+        exp = self.expires_at if self.expires_at.tzinfo else self.expires_at.replace(tzinfo=timezone.utc)
+        return exp <= utc_now()
+
+    @property
+    def is_view_limit_reached(self) -> bool:
+        return self.max_views is not None and (self.view_count or 0) >= self.max_views
+
     def to_dict(self) -> dict:
+        expired = self.is_expired
+        exhausted = self.is_view_limit_reached
         return {
             "id": self.id,
             "document_id": self.document_id,
@@ -302,7 +331,12 @@ class DocumentShareLink(db.Model):
             "permission": self.permission,
             "link_token": self.link_token,
             "encrypted_dek": self.encrypted_dek,
-            "is_active": self.revoked_at is None,
+            "expires_at": self.expires_at.isoformat() if self.expires_at else None,
+            "max_views": self.max_views,
+            "view_count": self.view_count or 0,
+            "is_expired": expired,
+            "is_view_limit_reached": exhausted,
+            "is_active": self.revoked_at is None and not expired and not exhausted,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "revoked_at": self.revoked_at.isoformat() if self.revoked_at else None,

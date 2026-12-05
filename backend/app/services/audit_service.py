@@ -118,9 +118,14 @@ def record_audit_event(
 
 
 def verify_audit_chain() -> dict:
-    """Recompute and verify every link in the audit log hash chain."""
-    entries = AuditLog.query.order_by(AuditLog.sequence_num.asc()).all()
-    if not entries:
+    """Stream and verify every link in the audit log hash chain without loading all rows into RAM."""
+    expected_prev = GENESIS_HASH
+    expected_seq = 1
+    total_entries = 0
+    head_hash = GENESIS_HASH
+
+    last_entry = AuditLog.query.order_by(AuditLog.sequence_num.desc()).first()
+    if not last_entry:
         return {
             "valid": True,
             "total_entries": 0,
@@ -128,16 +133,16 @@ def verify_audit_chain() -> dict:
             "broken_at_sequence": None,
             "reason": None,
         }
+    head_hash = last_entry.entry_hash
+    total_count = AuditLog.query.count()
 
-    expected_prev = GENESIS_HASH
-    expected_seq = 1
-
-    for entry in entries:
+    for entry in AuditLog.query.order_by(AuditLog.sequence_num.asc()).yield_per(500):
+        total_entries += 1
         if entry.sequence_num != expected_seq:
             return {
                 "valid": False,
-                "total_entries": len(entries),
-                "head_hash": entries[-1].entry_hash,
+                "total_entries": total_count,
+                "head_hash": head_hash,
                 "broken_at_sequence": expected_seq,
                 "reason": f"Sequence gap detected: expected {expected_seq}, found {entry.sequence_num}",
             }
@@ -145,8 +150,8 @@ def verify_audit_chain() -> dict:
         if entry.prev_hash != expected_prev:
             return {
                 "valid": False,
-                "total_entries": len(entries),
-                "head_hash": entries[-1].entry_hash,
+                "total_entries": total_count,
+                "head_hash": head_hash,
                 "broken_at_sequence": entry.sequence_num,
                 "reason": "prev_hash mismatch (chain broken)",
             }
@@ -170,8 +175,8 @@ def verify_audit_chain() -> dict:
         if recomputed != entry.entry_hash:
             return {
                 "valid": False,
-                "total_entries": len(entries),
-                "head_hash": entries[-1].entry_hash,
+                "total_entries": total_count,
+                "head_hash": head_hash,
                 "broken_at_sequence": entry.sequence_num,
                 "reason": "entry_hash mismatch (record content tampered)",
             }
@@ -181,7 +186,7 @@ def verify_audit_chain() -> dict:
 
     return {
         "valid": True,
-        "total_entries": len(entries),
+        "total_entries": total_entries,
         "head_hash": expected_prev,
         "broken_at_sequence": None,
         "reason": None,

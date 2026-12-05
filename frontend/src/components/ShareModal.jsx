@@ -25,6 +25,8 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
   // Create link state
   const [linkPermission, setLinkPermission] = useState("view");
   const [linkLabel, setLinkLabel] = useState("");
+  const [expiresInHours, setExpiresInHours] = useState("");
+  const [maxViews, setMaxViews] = useState("");
   const [creatingLink, setCreatingLink] = useState(false);
 
   // Email share state
@@ -113,8 +115,12 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
         permission: linkPermission,
         label: linkLabel.trim(),
         encrypted_dek: encryptedDek,
+        expires_in_hours: expiresInHours ? Number(expiresInHours) : undefined,
+        max_views: maxViews.trim() ? Number(maxViews) : undefined,
       });
       setLinkLabel("");
+      setExpiresInHours("");
+      setMaxViews("");
       await loadAll();
       onUpdated?.();
       if (res?.link) {
@@ -276,6 +282,30 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                 <option value="view">View Only</option>
                 <option value="download">View &amp; Download</option>
               </select>
+              <select
+                className="form-select"
+                style={{ width: 140 }}
+                aria-label="Link expiration"
+                value={expiresInHours}
+                onChange={(e) => setExpiresInHours(e.target.value)}
+              >
+                <option value="">No expiry</option>
+                <option value="1">Expires in 1h</option>
+                <option value="24">Expires in 24h</option>
+                <option value="168">Expires in 7d</option>
+                <option value="720">Expires in 30d</option>
+              </select>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                placeholder="Max views"
+                aria-label="Maximum view count"
+                className="form-input"
+                style={{ width: 110 }}
+                value={maxViews}
+                onChange={(e) => setMaxViews(e.target.value)}
+              />
               <button type="submit" className="btn btn-primary" disabled={creatingLink}>
                 <Plus size={15} />
                 {creatingLink ? "Creating..." : "Create Link"}
@@ -298,7 +328,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                         {lk.label ? `${lk.label} — ` : ""}
                         <span style={{ fontWeight: 500, color: "#4b50ff" }}>{fullUrl}</span>
                       </div>
-                      <div style={{ fontSize: "0.76rem", color: "#64748b", marginTop: 3 }}>
+                      <div style={{ fontSize: "0.76rem", color: "#64748b", marginTop: 3, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                         {lk.is_active ? (
                           <span className={`badge ${lk.permission === "download" ? "badge-download" : "badge-view"}`}>
                             {lk.permission === "download" ? "Link: Can Download" : "Link: View Only"}
@@ -306,8 +336,26 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                         ) : (
                           <span className="badge badge-revoked">
                             <ShieldAlert size={12} />
-                            Revoked {new Date(lk.revoked_at).toLocaleString()}
+                            {lk.revoked_at
+                              ? `Revoked ${new Date(lk.revoked_at).toLocaleString()}`
+                              : lk.is_expired
+                                ? "Expired"
+                                : lk.is_view_limit_reached
+                                  ? "View limit reached"
+                                  : "Inactive"}
                           </span>
+                        )}
+                        {lk.expires_at && (
+                          <span>
+                            {lk.is_expired ? "Expired" : "Expires"} {new Date(lk.expires_at).toLocaleString()}
+                          </span>
+                        )}
+                        {lk.max_views !== null && lk.max_views !== undefined ? (
+                          <span>
+                            {lk.view_count ?? 0}/{lk.max_views} views
+                          </span>
+                        ) : (
+                          <span>{lk.view_count ?? 0} views</span>
                         )}
                       </div>
                     </div>

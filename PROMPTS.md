@@ -332,6 +332,15 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   4. **Default SPA CSP Header**: Added `Content-Security-Policy` via `setdefault` inside [__init__.py](backend/app/__init__.py) for `SERVE_FRONTEND=true` deployments without overriding `/view`'s sandbox CSP.
   5. Verified Python (`pip check`) and frontend (`npm audit --omit=dev`) dependencies and added regression tests in [test_e2ee.py](backend/tests/test_e2ee.py).
 
+### Prompt 48
+> *(following full improvement roadmap)* `"do this all"`
+
+- **What we built**:
+  1. **E2EE Hardening**: Added decrypted `plaintext_sha256` integrity verification in [e2ee.js](frontend/src/utils/e2ee.js) & [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx); replaced cleartext JWK `sessionStorage` caching with non-extractable `CryptoKey` storage in IndexedDB ([e2ee.js](frontend/src/utils/e2ee.js), [AuthContext.jsx](frontend/src/context/AuthContext.jsx)); and added authenticated password change with E2EE private key re-wrapping (`POST /api/auth/change-password`).
+  2. **Session & Link Controls**: Added active session listing and remote session revocation (`GET /api/auth/sessions`, `DELETE /api/auth/sessions/<id>`, `POST /api/auth/sessions/revoke-others`) in [auth.py](backend/app/routes/auth.py) + UI modals in [AppShell.jsx](frontend/src/components/AppShell.jsx); added expiring and view-limited share links (`expires_at`, `max_views`, `view_count`) in [models.py](backend/app/models.py), [db_migrate.py](backend/app/db_migrate.py), [shares.py](backend/app/routes/shares.py), and [ShareModal.jsx](frontend/src/components/ShareModal.jsx).
+  3. **Watermarked View-Only PDF Canvas Viewer**: Added `pdfjs-dist` canvas rendering with viewer-email/timestamp watermarks for view-only PDFs in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) and updated `worker-src 'self'` CSP in [vercel.json](vercel.json), [frontend/vercel.json](frontend/vercel.json), and [__init__.py](backend/app/__init__.py).
+  4. **Performance & UX**: Replaced N+1 share count queries in [folders.py](backend/app/routes/folders.py) & [models.py](backend/app/models.py) with grouped SQL aggregates; switched `verify_audit_chain()` in [audit_service.py](backend/app/services/audit_service.py) to `yield_per(500)` streaming and added cursor pagination on `/api/audit-logs` ([audit.py](backend/app/routes/audit.py)); and added global search across subfolders + multi-file E2EE upload queue in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

@@ -32,6 +32,9 @@ def init_database_and_triggers(app) -> None:
                     "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS encrypted_dek TEXT",
                     "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS key_sender_public_key TEXT",
                     "ALTER TABLE document_share_links ADD COLUMN IF NOT EXISTS encrypted_dek TEXT",
+                    "ALTER TABLE document_share_links ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ",
+                    "ALTER TABLE document_share_links ADD COLUMN IF NOT EXISTS max_views INTEGER",
+                    "ALTER TABLE document_share_links ADD COLUMN IF NOT EXISTS view_count INTEGER NOT NULL DEFAULT 0",
                 ):
                     conn.execute(text(col_ddl))
 
@@ -129,6 +132,9 @@ def init_database_and_triggers(app) -> None:
                     ],
                     "document_share_links": [
                         ("encrypted_dek", "TEXT"),
+                        ("expires_at", "DATETIME"),
+                        ("max_views", "INTEGER"),
+                        ("view_count", "INTEGER NOT NULL DEFAULT 0"),
                     ],
                 }
                 for tbl, col_defs in extra_cols.items():

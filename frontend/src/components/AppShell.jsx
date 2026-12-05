@@ -6,7 +6,9 @@ import {
   FileText,
   FolderPlus,
   HardDrive,
+  KeyRound,
   LogOut,
+  MonitorSmartphone,
   Plus,
   Search,
   Share2,
@@ -42,7 +44,7 @@ export default function AppShell({
   sidebarTree,
   sidebarStats,
 }) {
-  const { user, logout, setUser } = useAuth();
+  const { user, logout, setUser, changePassword } = useAuth();
   const navigate = useNavigate();
 
   const [profileOpen, setProfileOpen] = useState(false);
@@ -51,6 +53,87 @@ export default function AppShell({
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState("");
   const [avatarBlobUrl, setAvatarBlobUrl] = useState(null);
+
+  const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [sessions, setSessions] = useState([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsError, setSessionsError] = useState("");
+
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+
+  const openSessionsModal = async () => {
+    setProfileOpen(false);
+    setSessionsOpen(true);
+    setSessionsLoading(true);
+    setSessionsError("");
+    try {
+      const data = await api.listSessions();
+      setSessions(data.sessions || []);
+    } catch (err) {
+      setSessionsError(err.message);
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
+
+  const handleRevokeSession = async (sessionId) => {
+    setSessionsError("");
+    try {
+      await api.revokeSession(sessionId);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    } catch (err) {
+      setSessionsError(err.message);
+    }
+  };
+
+  const handleRevokeOthers = async () => {
+    setSessionsError("");
+    try {
+      await api.revokeOtherSessions();
+      const data = await api.listSessions();
+      setSessions(data.sessions || []);
+    } catch (err) {
+      setSessionsError(err.message);
+    }
+  };
+
+  const openPasswordModal = () => {
+    setProfileOpen(false);
+    setPasswordOpen(true);
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordError("");
+    setPasswordSuccess("");
+  };
+
+  const handlePasswordSubmit = async (e) => {
+    e.preventDefault();
+    setPasswordError("");
+    setPasswordSuccess("");
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New passwords do not match.");
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setPasswordSuccess("Password updated and E2EE key bundle re-wrapped. Other sessions were revoked.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      setPasswordError(err.message);
+    } finally {
+      setPasswordBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!user?.avatar_url) {
@@ -317,6 +400,17 @@ export default function AppShell({
 
               <div className="profile-overlay-divider" />
 
+              <button type="button" className="profile-nav-item" onClick={openSessionsModal}>
+                <MonitorSmartphone size={16} />
+                <span>Active Sessions</span>
+              </button>
+              <button type="button" className="profile-nav-item" onClick={openPasswordModal}>
+                <KeyRound size={16} />
+                <span>Change Password</span>
+              </button>
+
+              <div className="profile-overlay-divider" />
+
               <button
                 type="button"
                 className="profile-nav-item profile-nav-item--danger"
@@ -436,6 +530,153 @@ export default function AppShell({
 
         <main className="drive-main-card">{children}</main>
       </div>
+
+      {sessionsOpen && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Active sessions">
+          <div className="modal-panel">
+            <div className="modal-header">
+              <div>
+                <h2 className="modal-title">Active Sessions</h2>
+                <p style={{ fontSize: "0.82rem", color: "#64748b", marginTop: 2 }}>
+                  Review devices signed into your account and revoke any unrecognized session.
+                </p>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSessionsOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body">
+              {sessionsError && <div className="alert alert-error">{sessionsError}</div>}
+              {sessionsLoading ? (
+                <p style={{ color: "#64748b" }}>Loading sessions...</p>
+              ) : sessions.length === 0 ? (
+                <p style={{ color: "#64748b" }}>No active sessions found.</p>
+              ) : (
+                <div style={{ display: "grid", gap: 10 }}>
+                  {sessions.map((s) => (
+                    <div
+                      key={s.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 12,
+                        padding: "10px 12px",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: 10,
+                        background: s.is_current ? "#f0fdf4" : "#ffffff",
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: "0.88rem", color: "#0f172a" }}>
+                          {s.is_current ? "Current Session" : `Session ${s.id.slice(0, 8)}`}
+                        </div>
+                        <div style={{ fontSize: "0.75rem", color: "#64748b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          IP: {s.ip_address || "unknown"} &bull; {s.user_agent || "Unknown device"}
+                        </div>
+                        <div style={{ fontSize: "0.72rem", color: "#94a3b8" }}>
+                          Expires {s.expires_at ? new Date(s.expires_at).toLocaleString() : "—"}
+                        </div>
+                      </div>
+                      {s.is_current ? (
+                        <span className="badge badge-view">Active</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => handleRevokeSession(s.id)}
+                        >
+                          Revoke
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="modal-footer" style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleRevokeOthers}
+                disabled={sessionsLoading || sessions.filter((s) => !s.is_current).length === 0}
+              >
+                Sign out other devices
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSessionsOpen(false)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {passwordOpen && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Change password">
+          <div className="modal-panel">
+            <div className="modal-header">
+              <div>
+                <h2 className="modal-title">Change Password &amp; Re-Wrap Key</h2>
+                <p style={{ fontSize: "0.82rem", color: "#64748b", marginTop: 2 }}>
+                  Your E2EE private key is re-encrypted locally with your new password.
+                </p>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handlePasswordSubmit}>
+              <div className="modal-body" style={{ display: "grid", gap: 12 }}>
+                {passwordError && <div className="alert alert-error">{passwordError}</div>}
+                {passwordSuccess && <div className="alert alert-success">{passwordSuccess}</div>}
+                <div className="form-group">
+                  <label className="form-label" htmlFor="cur-pw-input">Current Password</label>
+                  <input
+                    id="cur-pw-input"
+                    type="password"
+                    className="form-input"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="new-pw-input">New Password (min 8 characters)</label>
+                  <input
+                    id="new-pw-input"
+                    type="password"
+                    className="form-input"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    minLength={8}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="cfm-pw-input">Confirm New Password</label>
+                  <input
+                    id="cfm-pw-input"
+                    type="password"
+                    className="form-input"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    minLength={8}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="modal-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={passwordBusy}>
+                  {passwordBusy ? "Updating..." : "Update Password"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
