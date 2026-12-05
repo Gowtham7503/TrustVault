@@ -404,6 +404,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. **Trash Bin Lifecycle**: Added `trashed_at` on `Document` ([models.py](backend/app/models.py), [db_migrate.py](backend/app/db_migrate.py)), denied trashed access in [authz_service.py](backend/app/services/authz_service.py) & [shares.py](backend/app/routes/shares.py), excluded trashed files from [folders.py](backend/app/routes/folders.py) & [documents.py](backend/app/routes/documents.py), and added `/api/documents/trash`, `/api/documents/<id>/trash`, `/api/documents/<id>/restore`, and `DELETE /api/documents/trash` (Empty Trash).
   2. **Vault Sidebar & Options UI**: Added the **Trash Bin** item + count pill in [AppShell.jsx](frontend/src/components/AppShell.jsx) and `/trash` route in [App.jsx](frontend/src/App.jsx), added **Restore**, **Empty Trash**, and **Permanent Delete** inside the Trash view in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), updated the file options section (selection bar & context menu) with **Move to Trash** followed by **Permanent Delete**, and added `TRASH`/`RESTORE` filters in [AuditPage.jsx](frontend/src/pages/AuditPage.jsx).
 
+### Prompt 60
+> *"add those view once count limit and expiry time to the personal email sending section too.."*
+
+- **What we built**:
+  1. **Email Share Expiry & View-Once Limits**: Added `expires_at`, `max_views`, `view_count`, `is_expired`, and `is_view_limit_reached` to `DocumentShare` in [models.py](backend/app/models.py) and [db_migrate.py](backend/app/db_migrate.py).
+  2. **Server-Side Enforcement**: Validated `expires_in_hours` and `max_views` via `_parse_expiry_and_max_views` in [shares.py](backend/app/routes/shares.py), enforced expiry/view-limit checks in [authz_service.py](backend/app/services/authz_service.py), [shares.py](backend/app/routes/shares.py), [documents.py](backend/app/routes/documents.py), and [folders.py](backend/app/routes/folders.py), and incremented `view_count` on direct `/api/documents/<id>/view` and `/api/shares/<token>/view` reads.
+  3. **UI Controls & Badges**: Added expiration & max-views selectors plus expiry/view-counter badges to **Share Directly by Email** in [ShareModal.jsx](frontend/src/components/ShareModal.jsx) and limit indicators on [SharedPage.jsx](frontend/src/pages/SharedPage.jsx).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

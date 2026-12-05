@@ -52,6 +52,8 @@ def list_documents():
     )
     shared_list = []
     for share in active_shares:
+        if share.is_expired or share.is_view_limit_reached:
+            continue
         doc = share.document
         if doc and doc.trashed_at is None:
             item = doc.to_dict()
@@ -60,6 +62,9 @@ def list_documents():
             item["share_token"] = share.share_token
             item["encrypted_dek"] = share.encrypted_dek
             item["key_sender_public_key"] = share.key_sender_public_key
+            item["expires_at"] = share.expires_at.isoformat() if share.expires_at else None
+            item["max_views"] = share.max_views
+            item["view_count"] = share.view_count or 0
             item["shared_at"] = share.created_at.isoformat() if share.created_at else None
             shared_list.append(item)
 
@@ -273,6 +278,9 @@ def view_document(doc_id: str):
     if resp is None:
         return jsonify({"error": "Stored file is unavailable"}), 404
 
+    if decision.share is not None:
+        decision.share.view_count = (decision.share.view_count or 0) + 1
+
     record_audit_event(
         actor_id=user.id,
         actor_email=user.email,
@@ -321,6 +329,9 @@ def download_document(doc_id: str):
     )
     if resp is None:
         return jsonify({"error": "Stored file is unavailable"}), 404
+
+    if decision.share is not None:
+        decision.share.view_count = (decision.share.view_count or 0) + 1
 
     record_audit_event(
         actor_id=user.id,

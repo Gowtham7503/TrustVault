@@ -1,7 +1,7 @@
 import io
 from datetime import datetime, timedelta, timezone
 from app import db
-from app.models import DocumentShareLink
+from app.models import DocumentShare, DocumentShareLink
 from tests.conftest import register_user
 
 
@@ -225,5 +225,62 @@ def test_email_check_profile_notifications_and_save_to_vault(app):
     # Read-all clears remaining unread alerts
     assert bob.post("/api/notifications/read-all").status_code == 200
     assert bob.get("/api/notifications").get_json()["unread_count"] == 0
+
+
+def test_email_share_expiration_and_view_once_limit(app):
+    alice, _ = register_user(app, "alice-email-lim@example.com", full_name="Alice Limits")
+    bob, _ = register_user(app, "bob-email-lim@example.com", full_name="Bob Limits")
+
+    up1 = _upload(alice, filename="once-email.txt", content=b"Once via email", title="Once Email Doc")
+    assert up1.status_code == 201
+    doc1_id = up1.get_json()["document"]["id"]
+
+    # Reject invalid limits on email share
+    assert (
+        alice.post(
+            f"/api/documents/{doc1_id}/shares",
+            json={"email": "bob-email-lim@example.com", "permission": "view", "max_views": 0},
+        ).status_code
+        == 400
+    )
+
+    # Grant view-once email share
+    res1 = alice.post(
+        f"/api/documents/{doc1_id}/shares",
+        json={"email": "bob-email-lim@example.com", "permission": "view", "max_views": 1, "expires_in_hours": 24},
+    )
+    assert res1.status_code == 201
+    sh1 = res1.get_json()["share"]
+    assert sh1["max_views"] == 1
+    assert sh1["view_count"] == 0
+    assert sh1["expires_at"] is not None
+
+    # First view succeeds
+    assert bob.get(f"/api/documents/{doc1_id}/view").status_code == 200
+    # Second view via doc ID and share token immediately blocked
+    assert bob.get(f"/api/documents/{doc1_id}/view").status_code == 403
+    assert bob.get(f"/api/shares/{sh1['share_token']}").status_code == 403
+    assert bob.get("/api/documents").get_json()["shared_with_me"] == []
+
+    # Test expired email share
+    up2 = _upload(alice, filename="exp-email.txt", content=b"Expired email body", title="Expired Email Doc")
+    doc2_id = up2.get_json()["document"]["id"]
+    res2 = alice.post(
+        f"/api/documents/{doc2_id}/shares",
+        json={"email": "bob-email-lim@example.com", "permission": "view", "expires_in_hours": 1},
+    )
+    assert res2.status_code == 201
+    sh2 = res2.get_json()["share"]
+    with app.app_context():
+        db_share = db.session.get(DocumentShare, sh2["id"])
+        db_share.expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+        db.session.commit()
+
+    assert bob.get(f"/api/documents/{doc2_id}/view").status_code == 403
+    assert bob.get(f"/api/shares/{sh2['share_token']}").status_code == 403
+    shares_list = alice.get(f"/api/documents/{doc2_id}/shares").get_json()["shares"]
+    assert shares_list[0]["is_expired"] is True
+    assert shares_list[0]["is_active"] is False
+
 
 

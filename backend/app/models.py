@@ -233,6 +233,9 @@ class DocumentShare(db.Model):
     share_token = db.Column(db.String(64), unique=True, nullable=False, index=True)
     encrypted_dek = db.Column(db.Text, nullable=True)
     key_sender_public_key = db.Column(db.Text, nullable=True)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=True, index=True)
+    max_views = db.Column(db.Integer, nullable=True)
+    view_count = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = db.Column(
         db.DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
@@ -252,7 +255,20 @@ class DocumentShare(db.Model):
         "User", foreign_keys=[granted_by_user_id], lazy="joined"
     )
 
+    @property
+    def is_expired(self) -> bool:
+        if not self.expires_at:
+            return False
+        exp = self.expires_at if self.expires_at.tzinfo else self.expires_at.replace(tzinfo=timezone.utc)
+        return exp <= utc_now()
+
+    @property
+    def is_view_limit_reached(self) -> bool:
+        return self.max_views is not None and (self.view_count or 0) >= self.max_views
+
     def to_dict(self) -> dict:
+        expired = self.is_expired
+        exhausted = self.is_view_limit_reached
         return {
             "id": self.id,
             "document_id": self.document_id,
@@ -267,7 +283,12 @@ class DocumentShare(db.Model):
             "share_token": self.share_token,
             "encrypted_dek": self.encrypted_dek,
             "key_sender_public_key": self.key_sender_public_key,
-            "is_active": self.revoked_at is None,
+            "expires_at": self.expires_at.isoformat() if self.expires_at else None,
+            "max_views": self.max_views,
+            "view_count": self.view_count or 0,
+            "is_expired": expired,
+            "is_view_limit_reached": exhausted,
+            "is_active": self.revoked_at is None and not expired and not exhausted,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "revoked_at": self.revoked_at.isoformat() if self.revoked_at else None,

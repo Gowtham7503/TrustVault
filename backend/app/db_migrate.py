@@ -32,6 +32,9 @@ def init_database_and_triggers(app) -> None:
                     "ALTER TABLE documents ADD COLUMN IF NOT EXISTS trashed_at TIMESTAMPTZ",
                     "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS encrypted_dek TEXT",
                     "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS key_sender_public_key TEXT",
+                    "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ",
+                    "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS max_views INTEGER",
+                    "ALTER TABLE document_shares ADD COLUMN IF NOT EXISTS view_count INTEGER NOT NULL DEFAULT 0",
                     "ALTER TABLE document_share_links ADD COLUMN IF NOT EXISTS encrypted_dek TEXT",
                     "ALTER TABLE document_share_links ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ",
                     "ALTER TABLE document_share_links ADD COLUMN IF NOT EXISTS max_views INTEGER",
@@ -133,6 +136,9 @@ def init_database_and_triggers(app) -> None:
                     "document_shares": [
                         ("encrypted_dek", "TEXT"),
                         ("key_sender_public_key", "TEXT"),
+                        ("expires_at", "DATETIME"),
+                        ("max_views", "INTEGER"),
+                        ("view_count", "INTEGER NOT NULL DEFAULT 0"),
                     ],
                     "document_share_links": [
                         ("encrypted_dek", "TEXT"),

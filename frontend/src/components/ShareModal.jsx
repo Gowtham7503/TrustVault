@@ -26,6 +26,8 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
   // Email share state
   const [email, setEmail] = useState("");
   const [permission, setPermission] = useState("view");
+  const [emailExpiresInHours, setEmailExpiresInHours] = useState("");
+  const [emailMaxViews, setEmailMaxViews] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [verifiedRecipient, setVerifiedRecipient] = useState(null);
@@ -200,8 +202,16 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
         }
       }
 
-      await api.shareDocument(doc.id, { email: target.email, permission, ...extraPayload });
+      await api.shareDocument(doc.id, {
+        email: target.email,
+        permission,
+        expires_in_hours: emailExpiresInHours ? Number(emailExpiresInHours) : undefined,
+        max_views: emailMaxViews.trim() ? Number(emailMaxViews) : undefined,
+        ...extraPayload,
+      });
       setEmail("");
+      setEmailExpiresInHours("");
+      setEmailMaxViews("");
       setVerifiedRecipient(null);
       await loadAll();
       onUpdated?.();
@@ -498,6 +508,30 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                   <option value="view">View Only</option>
                   <option value="download">View &amp; Download</option>
                 </select>
+                <select
+                  className="form-select"
+                  style={{ width: 140 }}
+                  aria-label="Email share expiration"
+                  value={emailExpiresInHours}
+                  onChange={(e) => setEmailExpiresInHours(e.target.value)}
+                >
+                  <option value="">No expiry</option>
+                  <option value="1">Expires in 1h</option>
+                  <option value="24">Expires in 24h</option>
+                  <option value="168">Expires in 7d</option>
+                  <option value="720">Expires in 30d</option>
+                </select>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  placeholder="Max views"
+                  aria-label="Email share maximum view count"
+                  className="form-input"
+                  style={{ width: 110 }}
+                  value={emailMaxViews}
+                  onChange={(e) => setEmailMaxViews(e.target.value)}
+                />
                 <button
                   type="submit"
                   className="btn btn-secondary"
@@ -520,7 +554,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                   <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>
                     {s.shared_with_name} ({s.shared_with_email})
                   </div>
-                  <div style={{ fontSize: "0.76rem", color: "#64748b", marginTop: 3 }}>
+                  <div style={{ fontSize: "0.76rem", color: "#64748b", marginTop: 3, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                     {s.is_active ? (
                       <span className={`badge ${s.permission === "download" ? "badge-download" : "badge-view"}`}>
                         {s.permission === "download" ? "Can Download" : "View Only"}
@@ -528,8 +562,24 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                     ) : (
                       <span className="badge badge-revoked">
                         <ShieldAlert size={12} />
-                        Revoked {new Date(s.revoked_at).toLocaleString()}
+                        {s.revoked_at
+                          ? `Revoked ${new Date(s.revoked_at).toLocaleString()}`
+                          : s.is_expired
+                            ? "Expired"
+                            : s.is_view_limit_reached
+                              ? "View limit reached"
+                              : "Inactive"}
                       </span>
+                    )}
+                    {s.expires_at && (
+                      <span>
+                        {s.is_expired ? "Expired" : "Expires"} {new Date(s.expires_at).toLocaleString()}
+                      </span>
+                    )}
+                    {s.max_views !== null && s.max_views !== undefined ? (
+                      <span>{s.view_count ?? 0}/{s.max_views} views</span>
+                    ) : (
+                      <span>{s.view_count ?? 0} views</span>
                     )}
                   </div>
                 </div>

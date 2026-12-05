@@ -42,6 +42,30 @@ def _no_cache_headers(resp: Response) -> Response:
     return resp
 
 
+def _parse_expiry_and_max_views(data: dict):
+    """Validate optional expires_in_hours and max_views parameters for shares/links."""
+    expires_at = None
+    if data.get("expires_in_hours") not in (None, ""):
+        try:
+            hours = float(data["expires_in_hours"])
+        except (TypeError, ValueError):
+            return None, None, "expires_in_hours must be a positive number"
+        if hours <= 0 or hours > 8760:
+            return None, None, "expires_in_hours must be between 0 and 8760"
+        expires_at = datetime.now(timezone.utc) + timedelta(hours=hours)
+
+    max_views = None
+    if data.get("max_views") not in (None, ""):
+        try:
+            max_views = int(data["max_views"])
+        except (TypeError, ValueError):
+            return None, None, "max_views must be a positive integer"
+        if max_views < 1 or max_views > 10000:
+            return None, None, "max_views must be between 1 and 10000"
+
+    return expires_at, max_views, None
+
+
 @shares_bp.route("/api/documents/<doc_id>/shares", methods=["GET"])
 @require_auth
 def list_document_shares(doc_id: str):
@@ -133,6 +157,10 @@ def share_document(doc_id: str):
     ):
         return jsonify({"error": "Encrypted DEK and recipient/access key wrapping are required for E2EE document shares"}), 400
 
+    expires_at, max_views, limit_err = _parse_expiry_and_max_views(data)
+    if limit_err:
+        return jsonify({"error": limit_err}), 400
+
     if existing_active:
         previous_permission = existing_active.permission
         existing_active.permission = permission
@@ -142,6 +170,11 @@ def share_document(doc_id: str):
                 existing_active.key_sender_public_key = None
         if key_sender_public_key:
             existing_active.key_sender_public_key = key_sender_public_key
+        if "expires_in_hours" in data:
+            existing_active.expires_at = expires_at
+        if "max_views" in data:
+            existing_active.max_views = max_views
+            existing_active.view_count = 0
         existing_active.updated_at = datetime.now(timezone.utc)
         share_obj = existing_active
         status_code = 200
@@ -159,6 +192,8 @@ def share_document(doc_id: str):
             share_token=secrets.token_urlsafe(32),
             encrypted_dek=encrypted_dek,
             key_sender_public_key=key_sender_public_key,
+            expires_at=expires_at,
+            max_views=max_views,
         )
         db.session.add(share_obj)
         db.session.flush()
@@ -368,24 +403,9 @@ def create_share_link(doc_id: str):
     if doc.is_e2ee and not encrypted_dek:
         return jsonify({"error": "Encrypted DEK is required for E2EE document share links"}), 400
 
-    expires_at = None
-    if data.get("expires_in_hours") not in (None, ""):
-        try:
-            hours = float(data["expires_in_hours"])
-        except (TypeError, ValueError):
-            return jsonify({"error": "expires_in_hours must be a positive number"}), 400
-        if hours <= 0 or hours > 8760:
-            return jsonify({"error": "expires_in_hours must be between 0 and 8760"}), 400
-        expires_at = datetime.now(timezone.utc) + timedelta(hours=hours)
-
-    max_views = None
-    if data.get("max_views") not in (None, ""):
-        try:
-            max_views = int(data["max_views"])
-        except (TypeError, ValueError):
-            return jsonify({"error": "max_views must be a positive integer"}), 400
-        if max_views < 1 or max_views > 10000:
-            return jsonify({"error": "max_views must be between 1 and 10000"}), 400
+    expires_at, max_views, limit_err = _parse_expiry_and_max_views(data)
+    if limit_err:
+        return jsonify({"error": limit_err}), 400
 
     link = DocumentShareLink(
         document_id=doc.id,
@@ -508,6 +528,10 @@ def _resolve_active_token(token: str, user: User):
             return doc, None, "user_share", share, "token_belongs_to_another_user"
         if share.revoked_at is not None:
             return doc, None, "user_share", share, "share_token_revoked"
+        if share.is_expired:
+            return doc, None, "user_share", share, "share_expired"
+        if share.is_view_limit_reached:
+            return doc, None, "user_share", share, "share_view_limit_reached"
         return doc, share.permission, "user_share", share, None
 
     link = DocumentShareLink.query.filter_by(link_token=token).first()
@@ -589,7 +613,7 @@ def view_via_share_token(share_token: str):
     if resp is None:
         return jsonify({"error": "Stored file is unavailable"}), 404
 
-    if isinstance(token_obj, DocumentShareLink):
+    if isinstance(token_obj, (DocumentShare, DocumentShareLink)):
         token_obj.view_count = (token_obj.view_count or 0) + 1
 
     record_audit_event(
@@ -689,7 +713,9 @@ def list_notifications():
                 DocumentShare.revoked_at.is_(None),
             ).all()
         )
-        active_share_ids = {s.id for s in active_shares}
+        active_share_ids = {
+            s.id for s in active_shares if not s.is_expired and not s.is_view_limit_reached
+        }
 
     items = [
         r.to_dict(is_active_share=(r.share_id in active_share_ids) if r.share_id else True)

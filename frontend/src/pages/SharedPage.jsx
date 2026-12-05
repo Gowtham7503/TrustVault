@@ -212,6 +212,16 @@ export default function SharedPage() {
                 </div>
 
                 <div className="mono-id">ID: {doc.id}</div>
+                {(doc.expires_at || (doc.max_views !== null && doc.max_views !== undefined)) && (
+                  <div style={{ fontSize: "0.74rem", color: "#64748b", marginTop: 4, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {doc.expires_at && (
+                      <span>Expires {new Date(doc.expires_at).toLocaleString()}</span>
+                    )}
+                    {doc.max_views !== null && doc.max_views !== undefined && (
+                      <span>{doc.view_count ?? 0}/{doc.max_views} views</span>
+                    )}
+                  </div>
+                )}
 
                 <div className="doc-actions">
                   <button

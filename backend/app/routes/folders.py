@@ -71,18 +71,23 @@ def _browse_folder_response(user, current_folder):
     share_counts_map = {}
     link_counts_map = {}
     if owned_doc_ids:
+        now = datetime.now(timezone.utc)
         share_rows = (
             db.session.query(DocumentShare.document_id, func.count(DocumentShare.id))
             .filter(
                 DocumentShare.document_id.in_(owned_doc_ids),
                 DocumentShare.revoked_at.is_(None),
+                or_(DocumentShare.expires_at.is_(None), DocumentShare.expires_at > now),
+                or_(
+                    DocumentShare.max_views.is_(None),
+                    DocumentShare.view_count < DocumentShare.max_views,
+                ),
             )
             .group_by(DocumentShare.document_id)
             .all()
         )
         share_counts_map = {doc_id: int(cnt) for doc_id, cnt in share_rows}
 
-        now = datetime.now(timezone.utc)
         link_rows = (
             db.session.query(DocumentShareLink.document_id, func.count(DocumentShareLink.id))
             .filter(
@@ -127,7 +132,13 @@ def _browse_folder_response(user, current_folder):
             continue
         share = item.share
         link = item.share_link
-        if share and share.revoked_at is None and share.shared_with_user_id == user.id:
+        if (
+            share
+            and share.revoked_at is None
+            and not share.is_expired
+            and not share.is_view_limit_reached
+            and share.shared_with_user_id == user.id
+        ):
             payload = doc.to_dict()
             payload.pop("owner_wrapped_dek", None)
             payload.update(

@@ -46,6 +46,22 @@ def authorize_document_access(
             deny_reason="not_shared_or_revoked",
         )
 
+    if share.is_expired:
+        return AuthzDecision(
+            allowed=False,
+            effective_permission=share.permission,
+            share=share,
+            deny_reason="share_expired",
+        )
+
+    if share.is_view_limit_reached:
+        return AuthzDecision(
+            allowed=False,
+            effective_permission=share.permission,
+            share=share,
+            deny_reason="share_view_limit_reached",
+        )
+
     if required_level == "download" and share.permission != "download":
         return AuthzDecision(
             allowed=False,
