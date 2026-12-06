@@ -1685,6 +1685,21 @@
   margin: 0;
 }
 
+.viewer-title-truncate,
+.viewer-filename-truncate {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-filename-truncate {
+  display: inline-block;
+  max-width: min(260px, 55vw);
+  vertical-align: bottom;
+}
+
 .modal-body {
   padding: 22px 24px;
   overflow-y: auto;

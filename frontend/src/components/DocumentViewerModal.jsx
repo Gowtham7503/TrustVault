@@ -30,6 +30,12 @@ function escapeXml(value) {
     .replace(/'/g, "&apos;");
 }
 
+function truncateDisplayName(value, maxLen = 36) {
+  const str = String(value || "");
+  if (str.length <= maxLen) return str;
+  return `${str.slice(0, maxLen).trimEnd()}...`;
+}
+
 function buildWatermarkSvgDataUrl(watermarkText, color = "rgba(15, 23, 42, 0.14)") {
   const safeWatermark = escapeXml(watermarkText);
   const svg = encodeURIComponent(
@@ -1287,7 +1293,7 @@ export default function DocumentViewerModal({
       return (
         <ProtectedViewOnlyAudioViewer
           mediaUrl={blobUrl}
-          title={doc.original_filename || doc.title}
+          title={truncateDisplayName(doc.original_filename || doc.title, 36)}
           watermarkText={viewerWatermark}
           inLightbox={inLightbox}
         />
@@ -1352,10 +1358,14 @@ export default function DocumentViewerModal({
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal-panel modal-panel--wide">
         <div className="modal-header">
-          <div>
-            <h2 className="modal-title">{doc.title}</h2>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h2 className="modal-title viewer-title-truncate" title={doc.title}>
+              {truncateDisplayName(doc.title, 38)}
+            </h2>
             <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 2, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-              <span>{doc.original_filename}</span>
+              <span className="viewer-filename-truncate" title={doc.original_filename}>
+                {truncateDisplayName(doc.original_filename, 34)}
+              </span>
               <span>&bull;</span>
               <span>{canDownload ? "Download Permitted" : "View-Only Mode (Downloads Disabled)"}</span>
               {permission !== "owner" && (
@@ -1440,7 +1450,9 @@ export default function DocumentViewerModal({
           onClick={closeLightbox}
         >
           <div className="viewer-lightbox-topbar" onClick={(e) => e.stopPropagation()}>
-            <span className="viewer-lightbox-title">{doc.title}</span>
+            <span className="viewer-lightbox-title" title={doc.title}>
+              {truncateDisplayName(doc.title, 38)}
+            </span>
             <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               {(isImage || isPdf || isOffice || isText) && (
                 <>

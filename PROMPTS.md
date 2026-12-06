@@ -600,6 +600,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Scrollable Profile Menu Overlay (`app.css`)**: Updated `.profile-overlay` in [app.css](frontend/src/styles/app.css) with `max-height: calc(100vh - 84px)`, `overflow-y: auto`, `overscroll-behavior: contain`, responsive width `min(320px, calc(100vw - 24px))`, and thin scrollbar styling so all profile options, notifications, and account actions scroll cleanly within any viewport height.
 
+### Prompt 86
+> *"there is no need the full file name there when i view it. if file name is very high just give dots there. after a certain length."*
+
+- **What we built**:
+  - **Truncated File Names in Document Viewer (`DocumentViewerModal.jsx`, `app.css`)**: Added `truncateDisplayName` in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) (and `.viewer-title-truncate` / `.viewer-filename-truncate` single-line ellipsis styling in [app.css](frontend/src/styles/app.css)) so long document titles (> 38 chars), filenames (> 34 chars), audio preview labels (> 36 chars), and zoomed lightbox titles shorten cleanly with `...` while keeping the full name available on hover via `title`.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
