@@ -693,6 +693,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Separate Overlay Close Controls (`ModalActionMenu.jsx`, modal components)**: Removed Close and Cancel menu items and added a dedicated × control beside each top-right actions menu; close-only overlays now show the × control without an empty menu.
 
+### Prompt 101
+> *"show active sessions overlay as like the shared with me overlay and we dont need a menu for change password only needed change password button bottom of three password boxes and cross button which is already done!!"*
+
+- **What we built**:
+  - **Shared-Style Sessions and Simple Password Form (`AppShell.jsx`, `app.css`)**: Restyled active sessions as a wide, card-based overlay matching Shared With Me. Removed the Change Password action menu and put its submit button below the three password fields, keeping only the × close control in the header.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

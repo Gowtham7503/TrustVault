@@ -904,7 +904,7 @@ export default function AppShell({
 
       {sessionsOpen && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Active sessions">
-          <div className="modal-panel">
+          <div className="modal-panel modal-panel--wide">
             <div className="modal-header">
               <div>
                 <h2 className="modal-title">Active Sessions</h2>
@@ -930,28 +930,25 @@ export default function AppShell({
               ) : sessions.length === 0 ? (
                 <p style={{ color: "#64748b" }}>No active sessions found.</p>
               ) : (
-                <div style={{ display: "grid", gap: 10 }}>
+                <div className="doc-grid sessions-card-grid">
                   {sessions.map((s) => (
+                    <div className="doc-card session-card" key={s.id}>
                     <div
-                      key={s.id}
+                      className="session-card-row"
                       style={{
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
                         gap: 12,
-                        padding: "10px 12px",
-                        border: "1px solid #e2e8f0",
-                        borderRadius: 10,
-                        background: s.is_current ? "#f0fdf4" : "#ffffff",
                       }}
                     >
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 600, fontSize: "0.88rem", color: "#0f172a" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.92rem", color: "#0f172a" }}>
+                          <MonitorSmartphone size={15} color="#4b50ff" />
                           {s.is_current ? "Current Session" : `Session ${s.id.slice(0, 8)}`}
                         </div>
-                        <div style={{ fontSize: "0.75rem", color: "#64748b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          IP: {s.ip_address || "unknown"} &bull; {s.user_agent || "Unknown device"}
-                        </div>
+                        <div className="session-user-agent">IP: {s.ip_address || "unknown"}</div>
+                        <div className="session-user-agent">{s.user_agent || "Unknown device"}</div>
                         <div style={{ fontSize: "0.72rem", color: "#94a3b8" }}>
                           Expires {s.expires_at ? new Date(s.expires_at).toLocaleString() : "—"}
                         </div>
@@ -968,6 +965,7 @@ export default function AppShell({
                         </button>
                       )}
                     </div>
+                    </div>
                   ))}
                 </div>
               )}
@@ -981,11 +979,7 @@ export default function AppShell({
           <div className="modal-panel">
             <div className="modal-header">
               <h2 className="modal-title">Change Password</h2>
-              <ModalActionMenu label="Password actions" onClose={() => setPasswordOpen(false)}>
-                <button type="submit" form="change-password-form" className="btn btn-primary btn-sm" disabled={passwordBusy}>
-                  {passwordBusy ? "Updating..." : "Update Password"}
-                </button>
-              </ModalActionMenu>
+              <ModalActionMenu label="Password actions" onClose={() => setPasswordOpen(false)} />
             </div>
             <form id="change-password-form" onSubmit={handlePasswordSubmit}>
               <div className="modal-body">
@@ -1025,6 +1019,11 @@ export default function AppShell({
                     minLength={8}
                     required
                   />
+                </div>
+                <div className="modal-form-actions">
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={passwordBusy}>
+                    {passwordBusy ? "Updating..." : "Change Password"}
+                  </button>
                 </div>
               </div>
             </form>
