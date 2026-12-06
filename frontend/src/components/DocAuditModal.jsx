@@ -1,26 +1,32 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ShieldCheck, X } from "lucide-react";
 import { api } from "../api/client";
+import { subscribeLivePolling } from "../utils/liveSync";
 
 export default function DocAuditModal({ doc, onClose }) {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    async function load() {
-      setLoading(true);
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
       try {
         const data = await api.getDocumentAudit(doc.id);
-        setLogs(data.logs);
+        setLogs(data.logs || []);
       } catch (err) {
-        setError(err.message);
+        if (!silent) setError(err.message);
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
-    }
-    load();
-  }, [doc.id]);
+    },
+    [doc.id]
+  );
+
+  useEffect(() => {
+    load(false);
+    return subscribeLivePolling(() => load(true), { intervalMs: 2000 });
+  }, [load]);
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">

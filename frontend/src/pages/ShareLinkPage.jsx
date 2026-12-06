@@ -5,6 +5,7 @@ import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
 import { useAuth } from "../context/AuthContext";
+import { subscribeLivePolling } from "../utils/liveSync";
 import {
   downloadSecureDocument,
   extractShareSecretFromHash,
@@ -80,14 +81,10 @@ export default function ShareLinkPage() {
         // Ignore transient network errors
       }
     }
-    const timer = setInterval(checkStatus, 3000);
-    window.addEventListener("focus", checkStatus);
-    document.addEventListener("visibilitychange", checkStatus);
+    const stop = subscribeLivePolling(checkStatus, { intervalMs: 1000 });
     return () => {
       active = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", checkStatus);
-      document.removeEventListener("visibilitychange", checkStatus);
+      stop();
     };
   }, [token, doc, viewerOpen]);
 

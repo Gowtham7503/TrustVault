@@ -1,3 +1,5 @@
+import { emitLiveSync } from "../utils/liveSync";
+
 const RAW_API_BASE = (
   import.meta.env.VITE_API_BASE ||
   import.meta.env.VITE_API_BASE_URL ||
@@ -72,6 +74,11 @@ export async function apiRequest(path, options = {}) {
     err.status = response.status;
     err.data = data;
     throw err;
+  }
+
+  const method = (rest.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    emitLiveSync({ path, method });
   }
 
   return data;

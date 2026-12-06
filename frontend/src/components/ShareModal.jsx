@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Check, Clock, Copy, KeyRound, Link2, Plus, ShieldAlert, UserPlus, X } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { subscribeLivePolling } from "../utils/liveSync";
 import {
   unwrapDocumentDek,
   wrapDekForRecipient,
@@ -58,17 +59,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
 
   useEffect(() => {
     loadAll(false);
-    const sync = () => {
-      if (!document.hidden) loadAll(true);
-    };
-    const timer = setInterval(sync, 3000);
-    window.addEventListener("focus", sync);
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", sync);
-      document.removeEventListener("visibilitychange", sync);
-    };
+    return subscribeLivePolling(() => loadAll(true), { intervalMs: 1200 });
   }, [loadAll]);
 
   const copyText = async (id, url) => {
@@ -134,13 +125,17 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     }
   };
 
-  const handleChangeLinkPerm = async (linkId, nextPerm) => {
+  const handleUpdateLink = async (linkId, patch, summary = "Live link settings updated.") => {
     setError("");
     setNotice("");
     try {
-      await api.updateShareLink(doc.id, linkId, { permission: nextPerm });
-      await loadAll();
+      const res = await api.updateShareLink(doc.id, linkId, patch);
+      if (res?.link) {
+        setLinks((prev) => prev.map((lk) => (lk.id === linkId ? res.link : lk)));
+      }
       onUpdated?.();
+      setNotice(summary);
+      loadAll(true);
     } catch (err) {
       setError(err.message);
     }
@@ -150,9 +145,14 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     setError("");
     setNotice("");
     try {
-      await api.revokeShareLink(doc.id, linkId);
-      await loadAll();
+      const res = await api.revokeShareLink(doc.id, linkId);
+      if (res?.link) {
+        setLinks((prev) => prev.map((lk) => (lk.id === linkId ? res.link : lk)));
+      } else {
+        await loadAll(true);
+      }
       onUpdated?.();
+      setNotice("Share link revoked live.");
     } catch (err) {
       setError(err.message);
     }
@@ -237,13 +237,17 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     }
   };
 
-  const handleChangePerm = async (targetEmail, nextPerm) => {
+  const handleUpdateShare = async (shareId, patch, summary = "Live access settings updated.") => {
     setError("");
+    setNotice("");
     try {
-      await api.shareDocument(doc.id, { email: targetEmail, permission: nextPerm });
-      await loadAll(true);
+      const res = await api.updateShare(doc.id, shareId, patch);
+      if (res?.share) {
+        setShares((prev) => prev.map((s) => (s.id === shareId ? res.share : s)));
+      }
       onUpdated?.();
-      setNotice(`Live access permission updated to ${nextPerm === "download" ? "Download" : "View Only"}.`);
+      setNotice(summary);
+      loadAll(true);
     } catch (err) {
       setError(err.message);
     }
@@ -251,10 +255,16 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
 
   const handleRevoke = async (shareId) => {
     setError("");
+    setNotice("");
     try {
-      await api.revokeShare(doc.id, shareId);
-      await loadAll();
+      const res = await api.revokeShare(doc.id, shareId);
+      if (res?.share) {
+        setShares((prev) => prev.map((s) => (s.id === shareId ? res.share : s)));
+      } else {
+        await loadAll(true);
+      }
       onUpdated?.();
+      setNotice("Email share access revoked live.");
     } catch (err) {
       setError(err.message);
     }
@@ -316,15 +326,67 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
 
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           {lk.is_active && !compactActions && (
-            <select
-              className="form-select"
-              style={{ width: 122, padding: "6px 10px", fontSize: "0.78rem" }}
-              value={lk.permission}
-              onChange={(e) => handleChangeLinkPerm(lk.id, e.target.value)}
-            >
-              <option value="view">View Only</option>
-              <option value="download">Download</option>
-            </select>
+            <>
+              <select
+                className="form-select"
+                style={{ width: 118, padding: "6px 10px", fontSize: "0.78rem" }}
+                aria-label="Live link permission"
+                value={lk.permission}
+                onChange={(e) =>
+                  handleUpdateLink(
+                    lk.id,
+                    { permission: e.target.value },
+                    `Live link permission changed to ${e.target.value === "download" ? "Download" : "View Only"}.`
+                  )
+                }
+              >
+                <option value="view">View Only</option>
+                <option value="download">Download</option>
+              </select>
+              <select
+                className="form-select"
+                style={{ width: 118, padding: "6px 8px", fontSize: "0.76rem" }}
+                aria-label="Update link expiry live"
+                value=""
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) return;
+                  handleUpdateLink(
+                    lk.id,
+                    { expires_in_hours: val === "clear" ? null : Number(val) },
+                    val === "clear" ? "Link expiry cleared live." : `Link expiry updated to ${val}h from now.`
+                  );
+                }}
+              >
+                <option value="">Set Expiry…</option>
+                <option value="clear">No expiry</option>
+                <option value="1">1h from now</option>
+                <option value="24">24h from now</option>
+                <option value="168">7d from now</option>
+                <option value="720">30d from now</option>
+              </select>
+              <select
+                className="form-select"
+                style={{ width: 114, padding: "6px 8px", fontSize: "0.76rem" }}
+                aria-label="Update link max views live"
+                value={lk.max_views ?? ""}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  handleUpdateLink(
+                    lk.id,
+                    { max_views: val === "" ? null : Number(val) },
+                    val === "" ? "Link view limit removed live." : `Link max views set to ${val}.`
+                  );
+                }}
+              >
+                <option value="">Unlimited views</option>
+                <option value="1">1 view (once)</option>
+                <option value="3">3 views</option>
+                <option value="5">5 views</option>
+                <option value="10">10 views</option>
+                <option value="25">25 views</option>
+              </select>
+            </>
           )}
           <button
             type="button"
@@ -388,12 +450,62 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <select
             className="form-select"
-            style={{ width: 122, padding: "6px 10px", fontSize: "0.78rem" }}
+            style={{ width: 118, padding: "6px 10px", fontSize: "0.78rem" }}
+            aria-label="Live share permission"
             value={s.permission}
-            onChange={(e) => handleChangePerm(s.shared_with_email, e.target.value)}
+            onChange={(e) =>
+              handleUpdateShare(
+                s.id,
+                { permission: e.target.value },
+                `Live access changed to ${e.target.value === "download" ? "Download" : "View Only"}.`
+              )
+            }
           >
             <option value="view">View Only</option>
             <option value="download">Download</option>
+          </select>
+          <select
+            className="form-select"
+            style={{ width: 118, padding: "6px 8px", fontSize: "0.76rem" }}
+            aria-label="Update email share expiry live"
+            value=""
+            onChange={(e) => {
+              const val = e.target.value;
+              if (!val) return;
+              handleUpdateShare(
+                s.id,
+                { expires_in_hours: val === "clear" ? null : Number(val) },
+                val === "clear" ? "Email share expiry cleared live." : `Email share expiry updated to ${val}h from now.`
+              );
+            }}
+          >
+            <option value="">Set Expiry…</option>
+            <option value="clear">No expiry</option>
+            <option value="1">1h from now</option>
+            <option value="24">24h from now</option>
+            <option value="168">7d from now</option>
+            <option value="720">30d from now</option>
+          </select>
+          <select
+            className="form-select"
+            style={{ width: 114, padding: "6px 8px", fontSize: "0.76rem" }}
+            aria-label="Update email share max views live"
+            value={s.max_views ?? ""}
+            onChange={(e) => {
+              const val = e.target.value;
+              handleUpdateShare(
+                s.id,
+                { max_views: val === "" ? null : Number(val) },
+                val === "" ? "Email share view limit removed live." : `Email share max views set to ${val}.`
+              );
+            }}
+          >
+            <option value="">Unlimited views</option>
+            <option value="1">1 view (once)</option>
+            <option value="3">3 views</option>
+            <option value="5">5 views</option>
+            <option value="10">10 views</option>
+            <option value="25">25 views</option>
           </select>
           <button
             type="button"
@@ -455,7 +567,13 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
       <div className="modal-panel" style={{ maxWidth: 640 }}>
         <div className="modal-header">
           <div>
-            <h2 className="modal-title">Share &amp; Link Access — {doc.title}</h2>
+            <h2 className="modal-title" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span>Share &amp; Link Access — {doc.title}</span>
+              <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#16a34a", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#16a34a", display: "inline-block" }} />
+                Live
+              </span>
+            </h2>
             <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 2 }}>
               Only users with an active share link or explicit permission can open this file.
             </div>

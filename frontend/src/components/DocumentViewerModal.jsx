@@ -17,6 +17,7 @@ import {
   parsePptxBytes,
   parseXlsxBytes,
 } from "../utils/officePreview";
+import { subscribeLivePolling } from "../utils/liveSync";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -991,14 +992,10 @@ export default function DocumentViewerModal({
       }
     }
 
-    const timer = setInterval(checkLiveAccess, 2500);
-    window.addEventListener("focus", checkLiveAccess);
-    document.addEventListener("visibilitychange", checkLiveAccess);
+    const stop = subscribeLivePolling(checkLiveAccess, { intervalMs: 1000 });
     return () => {
       active = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", checkLiveAccess);
-      document.removeEventListener("visibilitychange", checkLiveAccess);
+      stop();
     };
   }, [permission, shareToken, doc.id, livePermission]);
 
@@ -1038,6 +1035,15 @@ export default function DocumentViewerModal({
               <span>{doc.original_filename}</span>
               <span>&bull;</span>
               <span>{canDownload ? "Download Permitted" : "View-Only Mode (Downloads Disabled)"}</span>
+              {permission !== "owner" && (
+                <>
+                  <span>&bull;</span>
+                  <span style={{ color: "#16a34a", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#16a34a", display: "inline-block" }} />
+                    Live Sync
+                  </span>
+                </>
+              )}
               {doc.is_e2ee && (
                 <>
                   <span>&bull;</span>

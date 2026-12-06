@@ -3,6 +3,7 @@ import { CheckCircle2, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react"
 import { api } from "../api/client";
 import AppShell from "../components/AppShell";
 import { useAuth } from "../context/AuthContext";
+import { subscribeLivePolling } from "../utils/liveSync";
 
 const ACTIONS = [
   "ALL",
@@ -36,20 +37,23 @@ export default function AuditPage() {
   const [verification, setVerification] = useState(null);
   const [verifying, setVerifying] = useState(false);
 
-  const loadLogs = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const data = await api.listAuditLogs({ action, q: search, limit: 50 });
-      setLogs(data.logs || []);
-      setHasMore(Boolean(data.has_more));
-      setNextBeforeSeq(data.next_before_sequence ?? null);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [action, search]);
+  const loadLogs = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      if (!silent) setError("");
+      try {
+        const data = await api.listAuditLogs({ action, q: search, limit: 50 });
+        setLogs(data.logs || []);
+        setHasMore(Boolean(data.has_more));
+        setNextBeforeSeq(data.next_before_sequence ?? null);
+      } catch (err) {
+        if (!silent) setError(err.message);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [action, search]
+  );
 
   const loadOlderLogs = async () => {
     if (!hasMore || nextBeforeSeq === null || loadingMore) return;
@@ -73,8 +77,15 @@ export default function AuditPage() {
   };
 
   useEffect(() => {
-    loadLogs();
-  }, [loadLogs]);
+    loadLogs(false);
+    return subscribeLivePolling(
+      () => {
+        if (logs.length <= 50) return loadLogs(true);
+        return undefined;
+      },
+      { intervalMs: 2500 }
+    );
+  }, [loadLogs, logs.length]);
 
   const handleVerifyChain = async () => {
     setVerifying(true);

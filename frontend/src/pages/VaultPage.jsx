@@ -37,6 +37,7 @@ import AppShell from "../components/AppShell";
 import DocAuditModal from "../components/DocAuditModal";
 import DocumentViewerModal from "../components/DocumentViewerModal";
 import ShareModal from "../components/ShareModal";
+import { subscribeLivePolling } from "../utils/liveSync";
 
 const FOLDER_ACCENTS = ["amber", "blue", "green", "magenta"];
 
@@ -265,19 +266,15 @@ export default function VaultPage({ trashMode = false }) {
 
   useEffect(() => {
     fetchHierarchy(routePath, false);
-    const sync = () => {
-      if (!document.hidden && !uploading && !dragging) {
-        fetchHierarchy(routePath, true);
-      }
-    };
-    const timer = setInterval(sync, 5000);
-    window.addEventListener("focus", sync);
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", sync);
-      document.removeEventListener("visibilitychange", sync);
-    };
+    return subscribeLivePolling(
+      () => {
+        if (!uploading && !dragging) {
+          return fetchHierarchy(routePath, true);
+        }
+        return undefined;
+      },
+      { intervalMs: 2000 }
+    );
   }, [routePath, fetchHierarchy, uploading, dragging]);
 
   const navigateToFolder = useCallback(

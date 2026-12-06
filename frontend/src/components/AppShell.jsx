@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { subscribeLivePolling } from "../utils/liveSync";
 
 function DefaultPersonSvg({ size = 20 }) {
   return (
@@ -85,19 +86,7 @@ export default function AppShell({
   useEffect(() => {
     if (!user) return undefined;
     loadNotifications();
-    const onFocusOrVisible = () => {
-      if (!document.hidden) loadNotifications();
-    };
-    const timer = setInterval(() => {
-      if (!document.hidden) loadNotifications();
-    }, 4000);
-    window.addEventListener("focus", onFocusOrVisible);
-    document.addEventListener("visibilitychange", onFocusOrVisible);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", onFocusOrVisible);
-      document.removeEventListener("visibilitychange", onFocusOrVisible);
-    };
+    return subscribeLivePolling(loadNotifications, { intervalMs: 2000 });
   }, [user, loadNotifications]);
 
   const handleOpenNotification = async (notif) => {

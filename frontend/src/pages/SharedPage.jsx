@@ -4,6 +4,7 @@ import { Download, Eye, FileText, FolderPlus, KeyRound, Lock, X } from "lucide-r
 import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
+import { subscribeLivePolling } from "../utils/liveSync";
 import { useAuth } from "../context/AuthContext";
 import {
   downloadSecureDocument,
@@ -123,7 +124,13 @@ export default function SharedPage() {
     if (!silent) setError("");
     try {
       const data = await api.listDocuments();
-      setSharedDocs(data.shared_with_me);
+      const nextShared = data.shared_with_me || [];
+      setSharedDocs(nextShared);
+      setViewerItem((prev) => {
+        if (!prev) return null;
+        const fresh = nextShared.find((item) => item.id === prev.id);
+        return fresh ? { ...prev, ...fresh } : prev;
+      });
     } catch (err) {
       if (!silent) setError(err.message);
     } finally {
@@ -133,17 +140,7 @@ export default function SharedPage() {
 
   useEffect(() => {
     load(false);
-    const sync = () => {
-      if (!document.hidden) load(true);
-    };
-    const timer = setInterval(sync, 3000);
-    window.addEventListener("focus", sync);
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", sync);
-      document.removeEventListener("visibilitychange", sync);
-    };
+    return subscribeLivePolling(() => load(true), { intervalMs: 1200 });
   }, [load]);
 
   const visibleShared = sharedDocs.filter((doc) => {

@@ -454,6 +454,15 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 66
+> *"as i said make the responses live."*
+
+- **What we built**:
+  1. **Real-Time Live Sync Bus (`liveSync.js`) & Automatic Mutation Broadcast**: Added [liveSync.js](frontend/src/utils/liveSync.js) (`BroadcastChannel` + custom events + `localStorage` fallback + overlap-guarded `subscribeLivePolling`) and wired automatic `emitLiveSync` into mutating requests in [client.js](frontend/src/api/client.js).
+  2. **Live Controls & Instant UI Updates Across All Views**: Added live inline Expiry and Max Views controls plus optimistic state updates in [ShareModal.jsx](frontend/src/components/ShareModal.jsx); tightened live synchronization (`1000ms`–`2500ms` + instant cross-tab sync) and fixed stale viewer item state across [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx), [SharedPage.jsx](frontend/src/pages/SharedPage.jsx), [ShareLinkPage.jsx](frontend/src/pages/ShareLinkPage.jsx), [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), [AppShell.jsx](frontend/src/components/AppShell.jsx), [DocAuditModal.jsx](frontend/src/components/DocAuditModal.jsx), and [AuditPage.jsx](frontend/src/pages/AuditPage.jsx).
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`
