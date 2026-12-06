@@ -202,12 +202,6 @@ export default function FilePropertiesModal({ doc, locationLabel, onClose }) {
             </div>
           </div>
         </div>
-
-        <div className="modal-footer">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
-            Close
-          </button>
-        </div>
       </div>
     </div>
   );
