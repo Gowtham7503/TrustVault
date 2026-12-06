@@ -437,6 +437,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 64
+> *"make a buttons there in the share & link section. which is bottom of share by email shows like expired links or created links on opening it i should have data of expired links. dont directly show them down to the section."*
+
+- **What we built**:
+  1. **Bottom History Buttons & Dedicated History Modal**: Updated [ShareModal.jsx](frontend/src/components/ShareModal.jsx) to remove inline expanded link/share history from inside the **Share via Link** and **Share Directly by Email** sections, placing `Expired Links`, `Created Links`, and `Past Email Shares` action buttons at the bottom below **Share Directly by Email** that open a dedicated popup modal displaying full link/share metadata (`created_at`, `expires_at`, `revoked_at`, views used, permissions, and copy link actions).
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`
