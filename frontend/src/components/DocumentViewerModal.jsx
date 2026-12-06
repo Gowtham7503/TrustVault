@@ -537,13 +537,7 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText, inLightbox = f
           margin: "0 auto",
           cursor: !inLightbox && onRequestZoom ? "zoom-in" : inLightbox && onToggleZoomScale ? (zoomLevel > 1 ? "zoom-out" : "zoom-in") : "default",
         }}
-        onClick={
-          !inLightbox && onRequestZoom
-            ? onRequestZoom
-            : inLightbox && onToggleZoomScale
-              ? onToggleZoomScale
-              : undefined
-        }
+        onClick={!inLightbox ? onRequestZoom : undefined}
         title={
           !inLightbox && onRequestZoom
             ? "Click image to zoom in to fit screen"
@@ -1327,7 +1321,7 @@ export default function DocumentViewerModal({
             textAlign: "center",
             cursor: !inLightbox ? "zoom-in" : zoomLevel > 1 ? "zoom-out" : "zoom-in",
           }}
-          onClick={!inLightbox ? openLightbox : toggleImageZoom}
+          onClick={!inLightbox ? openLightbox : undefined}
           title={!inLightbox ? "Click image to zoom in to fit screen" : zoomLevel > 1 ? "Click to reset to Fit Screen" : "Click to zoom closer"}
         >
           <img
@@ -1581,8 +1575,33 @@ export default function DocumentViewerModal({
           <div
             className="viewer-lightbox-stage"
             onClick={(e) => {
-              if (isImage && !e.target.closest(".viewer-image-zoom-target")) {
-                closeLightbox();
+              if (isImage) {
+                const media = e.currentTarget.querySelector(".viewer-lightbox-media");
+                const sourceWidth = media instanceof HTMLImageElement ? media.naturalWidth : media?.width;
+                const sourceHeight = media instanceof HTMLImageElement ? media.naturalHeight : media?.height;
+                const rect = media?.getBoundingClientRect();
+                if (!rect || !sourceWidth || !sourceHeight) {
+                  closeLightbox();
+                  return;
+                }
+
+                const fitScale = Math.min(rect.width / sourceWidth, rect.height / sourceHeight);
+                const photoWidth = sourceWidth * fitScale;
+                const photoHeight = sourceHeight * fitScale;
+                const photoLeft = rect.left + (rect.width - photoWidth) / 2;
+                const photoTop = rect.top + (rect.height - photoHeight) / 2;
+                const hitPhoto =
+                  e.clientX >= photoLeft &&
+                  e.clientX <= photoLeft + photoWidth &&
+                  e.clientY >= photoTop &&
+                  e.clientY <= photoTop + photoHeight;
+
+                if (!hitPhoto) {
+                  closeLightbox();
+                  return;
+                }
+                toggleImageZoom();
+                e.stopPropagation();
                 return;
               }
               e.stopPropagation();

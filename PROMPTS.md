@@ -669,6 +669,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Compact Mobile Viewer and Tap-to-Zoom Images (`DocumentViewerModal.jsx`, `app.css`)**: Reduced the mobile title size and moved viewer actions into a menu. Images open zoom when tapped, toggle scale when tapped again, and close the zoom overlay when the surrounding area is tapped; removed the separate Fit Screen action for images.
 
+### Prompt 97
+> *"i still had this issue when i touched the screen other than the overlay tab of the file it should dissapear. but its not happening. If i make image fit in screen there is no other way to get out of that view in the mobile so i asked this feature i user touched the screen other than the overlay tab or image it should get out of that overlay"*
+
+- **What we built**:
+  - **Dismiss Zoom When Tapping Outside the Actual Photo (`DocumentViewerModal.jsx`)**: Accounted for letterboxing inside full-screen image elements and now compare touch coordinates with the photo's visible bounds. Tapping the photo toggles zoom; tapping anywhere outside the photo closes the overlay.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
