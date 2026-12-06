@@ -655,7 +655,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 > *"i dont need that my vault bottom of the existing files and when i activate navigation bar it show overlay the top navigation bar. but now the top one is overalaying the side one."*
 
 - **What we built**:
-  - **Fix Mobile Navigation Drawer Layering (`AppShell.jsx`, `app.css`)**: Raised the open drawer above the top bar and backdrop, and added a close control inside the drawer.
+  - **Fix Mobile Navigation Drawer Layering (`AppShell.jsx`, `app.css`)**: Raised the open drawer above the top bar and backdrop, and added a close control inside the drawer. Removed the bottom breadcrumb path bar beneath the Vault files.
+
+### Prompt 95
+> *"i can't open close the files in the mobile view check it once"*
+
+- **What we built**:
+  - **Fix Mobile File Open and Close Controls (`VaultPage.jsx`, `DocumentViewerModal.jsx`, `app.css`)**: Changed touch file and folder activation to open on a single tap; made the viewer toolbar wrap on narrow screens and enlarged and labeled its close button.
 
 ---
 

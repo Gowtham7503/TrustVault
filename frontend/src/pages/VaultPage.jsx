@@ -221,7 +221,6 @@ export default function VaultPage({ trashMode = false }) {
   const [contextMenu, setContextMenu] = useState(null);
 
   const fileInputRef = useRef(null);
-  const lastTouchTapRef = useRef({ key: "", at: 0 });
 
   const handleTouchAwareSelect = (e, type, item, onDoubleOpen) => {
     e.stopPropagation();
@@ -230,15 +229,8 @@ export default function VaultPage({ trashMode = false }) {
       typeof window !== "undefined" &&
       window.matchMedia &&
       window.matchMedia("(pointer: coarse)").matches;
-    if (!isCoarsePointer || !onDoubleOpen) return;
-
-    const itemKey = `${type}:${item?.id || item?.shortcut_id || ""}`;
-    const now = Date.now();
-    if (lastTouchTapRef.current.key === itemKey && now - lastTouchTapRef.current.at < 350) {
-      lastTouchTapRef.current = { key: "", at: 0 };
+    if (isCoarsePointer && onDoubleOpen) {
       onDoubleOpen();
-    } else {
-      lastTouchTapRef.current = { key: itemKey, at: now };
     }
   };
 
@@ -1444,9 +1436,6 @@ export default function VaultPage({ trashMode = false }) {
             </div>
           )}
         </div>
-
-        {/* Bottom Breadcrumb Path Bar (matching Drive's bottom path footer) */}
-        
       </div>
 
       {/* Create Folder Modal */}

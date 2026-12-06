@@ -2721,6 +2721,20 @@
     flex-wrap: wrap;
   }
 
+  .viewer-header-actions {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px !important;
+  }
+
+  .viewer-close-btn {
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+    padding: 8px;
+  }
+
   .modal-body,
   .modal-footer {
     padding: 14px 16px;

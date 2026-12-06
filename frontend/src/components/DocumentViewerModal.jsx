@@ -1391,7 +1391,7 @@ export default function DocumentViewerModal({
               )}
             </div>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div className="viewer-header-actions" style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {canDownload ? (
               <button
                 type="button"
@@ -1428,7 +1428,13 @@ export default function DocumentViewerModal({
               <Info size={14} />
               Properties
             </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm viewer-close-btn"
+              onClick={onClose}
+              aria-label="Close file viewer"
+              title="Close file viewer"
+            >
               <X size={16} />
             </button>
           </div>
