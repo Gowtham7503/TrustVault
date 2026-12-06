@@ -587,6 +587,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Complete LAN Feature Removal**: Deleted [lan.py](backend/app/routes/lan.py), [test_lan.py](backend/tests/test_lan.py), [LanSharePage.jsx](frontend/src/pages/LanSharePage.jsx), and [lanDevice.js](frontend/src/utils/lanDevice.js), and reverted all LAN models (`LanPeer`, `LanLink`, `LanSignal`, `LanRelayChunk`), blueprint registration, database migration entries, `/lan` routing, API helpers, profile navigation link, background presence/popup hooks, and `.lan-*` styles across [__init__.py](backend/app/__init__.py), [models.py](backend/app/models.py), [db_migrate.py](backend/app/db_migrate.py), [App.jsx](frontend/src/App.jsx), [client.js](frontend/src/api/client.js), [AppShell.jsx](frontend/src/components/AppShell.jsx), and [app.css](frontend/src/styles/app.css).
 
+### Prompt 84
+> *"give user chance to see his/her profile when clicked and before they insert the editing on the profile photo should be provided, something like cropping."*
+
+- **What we built**:
+  1. **Interactive Profile Photo Crop & Edit Modal (`AvatarCropModal.jsx`, `app.css`)**: Built [AvatarCropModal.jsx](frontend/src/components/AvatarCropModal.jsx) with a live circular crop preview (`.avatar-crop-stage`), drag-to-pan pointer controls, zoom slider and mouse-wheel zoom (`1.0x–3.0x`), `90°` rotation, reset framing, and HTML5 Canvas `512×512` export (`PNG` with `JPEG` fallback if > 4.5 MB) before uploading to `/api/auth/avatar`.
+  2. **Profile View Modal & Pre-Upload Editing Flow (`AppShell.jsx`)**: Updated [AppShell.jsx](frontend/src/components/AppShell.jsx) so clicking the avatar/name header inside the profile dropdown or the **View Profile** button opens a full **Your Profile** card displaying a large framed profile photo, account metadata (name, email, role, E2EE status, join date), **Upload New Photo**, **Crop & Edit Photo** (allowing re-cropping the existing photo too), and **Remove**, with every newly selected image opening the crop editor before saving.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

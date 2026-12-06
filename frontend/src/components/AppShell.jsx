@@ -4,10 +4,12 @@ import {
   Bell,
   Camera,
   Cloud,
+  Crop,
   FileText,
   FolderPlus,
   HardDrive,
   KeyRound,
+  Lock,
   LogOut,
   MonitorSmartphone,
   Plus,
@@ -16,11 +18,13 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  User,
   X,
 } from "lucide-react";
 import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { subscribeLivePolling } from "../utils/liveSync";
+import AvatarCropModal from "./AvatarCropModal";
 
 function DefaultPersonSvg({ size = 20 }) {
   return (
@@ -55,6 +59,8 @@ export default function AppShell({
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState("");
   const [avatarBlobUrl, setAvatarBlobUrl] = useState(null);
+  const [profileViewOpen, setProfileViewOpen] = useState(false);
+  const [cropTarget, setCropTarget] = useState(null); // { url, revokeOnClose }
 
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [sessions, setSessions] = useState([]);
@@ -293,22 +299,63 @@ export default function AppShell({
     }
   };
 
-  const handleAvatarUpload = async (e) => {
+  const closeCropModal = () => {
+    setCropTarget((prev) => {
+      if (prev?.revokeOnClose && prev?.url) {
+        URL.revokeObjectURL(prev.url);
+      }
+      return null;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (cropTarget?.revokeOnClose && cropTarget?.url) {
+        URL.revokeObjectURL(cropTarget.url);
+      }
+    };
+  }, [cropTarget]);
+
+  const handleAvatarUpload = (e) => {
     const file = e.target.files?.[0];
+    if (avatarInputRef.current) avatarInputRef.current.value = "";
     if (!file) return;
+    if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type || "")) {
+      setAvatarError("Please choose a PNG, JPG, WEBP, or GIF image.");
+      return;
+    }
+    setAvatarError("");
+    const objUrl = URL.createObjectURL(file);
+    setProfileOpen(false);
+    setCropTarget({ url: objUrl, revokeOnClose: true });
+  };
+
+  const handleCroppedAvatarSave = async (croppedFile) => {
     setAvatarBusy(true);
     setAvatarError("");
     try {
       const formData = new FormData();
-      formData.append("avatar", file);
+      formData.append("avatar", croppedFile);
       const data = await api.uploadAvatar(formData);
       setUser(data.user);
+      closeCropModal();
     } catch (err) {
       setAvatarError(err.message);
     } finally {
       setAvatarBusy(false);
-      if (avatarInputRef.current) avatarInputRef.current.value = "";
     }
+  };
+
+  const openCropExistingAvatar = () => {
+    if (!avatarBlobUrl) return;
+    setAvatarError("");
+    setProfileOpen(false);
+    setCropTarget({ url: avatarBlobUrl, revokeOnClose: false });
+  };
+
+  const openProfileView = () => {
+    setProfileOpen(false);
+    setProfileViewOpen(true);
   };
 
   const handleAvatarRemove = async () => {
@@ -365,6 +412,14 @@ export default function AppShell({
         </form>
 
         <div className="topbar-profile-wrap" ref={profileRef}>
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="sr-only"
+            id="profile-avatar-upload"
+            onChange={handleAvatarUpload}
+          />
           <button
             type="button"
             className={`profile-avatar-btn ${profileOpen ? "active" : ""}`}
@@ -423,7 +478,13 @@ export default function AppShell({
           {profileOpen && (
             <div className="profile-overlay" role="menu">
               <div className="profile-overlay-header">
-                <div className="profile-overlay-avatar-box">
+                <button
+                  type="button"
+                  className="profile-overlay-avatar-box profile-overlay-avatar-trigger"
+                  onClick={openProfileView}
+                  title="View full profile"
+                  aria-label="View full profile"
+                >
                   {avatarSrc ? (
                     <img
                       src={avatarSrc}
@@ -435,31 +496,43 @@ export default function AppShell({
                       <DefaultPersonSvg size={28} />
                     </span>
                   )}
-                </div>
+                </button>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="profile-overlay-name">
-                    {user?.full_name || "TrustVault User"}
-                  </div>
-                  <div className="profile-overlay-email">{user?.email}</div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className="profile-overlay-summary-btn"
+                    onClick={openProfileView}
+                    title="View profile details"
+                  >
+                    <div className="profile-overlay-name">
+                      {user?.full_name || "TrustVault User"}
+                    </div>
+                    <div className="profile-overlay-email">{user?.email}</div>
+                  </button>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
                     <span
                       className={`role-tag ${user?.role === "admin" ? "role-tag--admin" : ""}`}
                     >
                       {user?.role}
                     </span>
-                    <input
-                      ref={avatarInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      className="sr-only"
-                      id="profile-avatar-upload"
-                      onChange={handleAvatarUpload}
-                    />
                     <label htmlFor="profile-avatar-upload" className="profile-photo-btn">
                       <Camera size={12} />
                       {avatarBusy ? "Saving..." : avatarSrc ? "Change" : "Upload Photo"}
                     </label>
+                    {avatarSrc && (
+                      <button
+                        type="button"
+                        className="profile-photo-btn"
+                        style={{ border: "none" }}
+                        onClick={openCropExistingAvatar}
+                        disabled={avatarBusy}
+                        title="Crop & adjust current photo"
+                      >
+                        <Crop size={12} />
+                        Crop
+                      </button>
+                    )}
                     {avatarSrc && (
                       <button
                         type="button"
@@ -487,6 +560,14 @@ export default function AppShell({
               <div className="profile-overlay-divider" />
 
               <nav className="profile-overlay-nav" aria-label="Workspace pages">
+                <button
+                  type="button"
+                  className="profile-nav-item"
+                  onClick={openProfileView}
+                >
+                  <User size={16} />
+                  <span>View Profile</span>
+                </button>
                 <NavLink
                   to="/vault"
                   onClick={() => setProfileOpen(false)}
@@ -922,6 +1003,157 @@ export default function AppShell({
             </form>
           </div>
         </div>
+      )}
+      {profileViewOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="User Profile"
+          onClick={() => setProfileViewOpen(false)}
+        >
+          <div
+            className="modal-panel"
+            style={{ maxWidth: 460 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2 className="modal-title">Your Profile</h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setProfileViewOpen(false)}
+                aria-label="Close profile view"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ textAlign: "center" }}>
+              {avatarError && (
+                <div className="alert alert-error" style={{ textAlign: "left", marginBottom: 14 }}>
+                  {avatarError}
+                </div>
+              )}
+
+              <div className="profile-view-avatar-wrap">
+                {avatarSrc ? (
+                  <img
+                    src={avatarSrc}
+                    alt={user?.full_name || "Profile"}
+                    className="profile-view-avatar-img"
+                  />
+                ) : (
+                  <span className="profile-person-svg">
+                    <DefaultPersonSvg size={58} />
+                  </span>
+                )}
+              </div>
+
+              <h3 style={{ margin: "14px 0 4px", fontSize: "1.18rem", color: "#0f172a" }}>
+                {user?.full_name || "TrustVault User"}
+              </h3>
+              <div style={{ fontSize: "0.86rem", color: "#64748b" }}>{user?.email}</div>
+
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  marginTop: 10,
+                  flexWrap: "wrap",
+                  justifyContent: "center",
+                }}
+              >
+                <span className={`role-tag ${user?.role === "admin" ? "role-tag--admin" : ""}`}>
+                  {user?.role}
+                </span>
+                {user?.public_key && (
+                  <span className="badge badge-view">
+                    <Lock size={11} />
+                    E2EE Active
+                  </span>
+                )}
+                {user?.created_at && (
+                  <span style={{ fontSize: "0.76rem", color: "#64748b" }}>
+                    Member since {new Date(user.created_at).toLocaleDateString()}
+                  </span>
+                )}
+              </div>
+
+              <div className="profile-view-photo-actions">
+                <label htmlFor="profile-avatar-upload" className="btn btn-primary btn-sm" style={{ cursor: "pointer" }}>
+                  <Camera size={14} />
+                  {avatarSrc ? "Upload New Photo" : "Upload Photo"}
+                </label>
+                {avatarSrc && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={openCropExistingAvatar}
+                    disabled={avatarBusy}
+                  >
+                    <Crop size={14} />
+                    Crop &amp; Edit Photo
+                  </button>
+                )}
+                {avatarSrc && (
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={handleAvatarRemove}
+                    disabled={avatarBusy}
+                  >
+                    <Trash2 size={14} />
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="modal-footer" style={{ justifyContent: "space-between" }}>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setProfileViewOpen(false);
+                    openSessionsModal();
+                  }}
+                >
+                  <MonitorSmartphone size={14} />
+                  Sessions
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setProfileViewOpen(false);
+                    openPasswordModal();
+                  }}
+                >
+                  <KeyRound size={14} />
+                  Password
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setProfileViewOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cropTarget && (
+        <AvatarCropModal
+          imageUrl={cropTarget.url}
+          saving={avatarBusy}
+          error={avatarError}
+          onCancel={closeCropModal}
+          onConfirm={handleCroppedAvatarSave}
+        />
       )}
     </div>
   );

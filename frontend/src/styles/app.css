@@ -2289,3 +2289,109 @@
     visibility: hidden !important;
   }
 }
+
+/* Profile View & Avatar Crop Modal */
+.profile-overlay-avatar-trigger {
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.profile-overlay-avatar-trigger:hover {
+  transform: scale(1.04);
+  box-shadow: 0 0 0 3px rgba(75, 80, 255, 0.2);
+}
+
+.profile-overlay-summary-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.profile-overlay-summary-btn:hover .profile-overlay-name {
+  color: var(--hero-indigo);
+}
+
+.profile-view-avatar-wrap {
+  width: 156px;
+  height: 156px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: #eef2ff;
+  border: 3px solid #c7d2fe;
+  box-shadow: 0 12px 30px rgba(75, 80, 255, 0.14);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-view-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.profile-view-photo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.avatar-crop-stage {
+  position: relative;
+  width: 260px;
+  height: 260px;
+  border-radius: 16px;
+  background: #0f172a;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.avatar-crop-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.avatar-crop-img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.avatar-crop-circle-mask {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 999px rgba(15, 23, 42, 0.56);
+  border: 2px solid rgba(255, 255, 255, 0.88);
+}
+
+.avatar-crop-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 340px;
+}
+
+.avatar-crop-slider {
+  flex: 1;
+  accent-color: var(--hero-indigo);
+  cursor: pointer;
+}
