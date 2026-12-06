@@ -129,7 +129,16 @@ export default function SharedPage() {
       setViewerItem((prev) => {
         if (!prev) return null;
         const fresh = nextShared.find((item) => item.id === prev.id);
-        return fresh ? { ...prev, ...fresh } : prev;
+        if (!fresh) return prev;
+        if (
+          fresh.permission === prev.permission &&
+          fresh.share_token === prev.share_token &&
+          fresh.encrypted_dek === prev.encrypted_dek &&
+          fresh.title === prev.title
+        ) {
+          return prev;
+        }
+        return { ...prev, ...fresh };
       });
     } catch (err) {
       if (!silent) setError(err.message);

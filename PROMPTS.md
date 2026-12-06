@@ -471,6 +471,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 68
+> *"the pdf is not opening the decryption process is slow"*
+
+- **What we built**:
+  1. **Stopped Infinite Live-Poll Re-Decryption Loop & Optimized PDF Page Streaming**: Fixed [SharedPage.jsx](frontend/src/pages/SharedPage.jsx) so live background refreshes keep the existing `viewerItem` object reference whenever share fields haven't changed, and updated [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) so `loadDocument` depends strictly on stable primitive document/key fields (using an `AbortController` and `docRef`) instead of re-downloading and re-decrypting on every poll cycle. Also updated `WatermarkedPdfCanvasViewer` to clear the loading indicator as soon as page 1 renders (`scale: 1.15`, `outputScale <= 1.5`) so multi-page PDFs appear immediately.
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`

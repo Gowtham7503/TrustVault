@@ -322,12 +322,12 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
           return;
         }
         setPageCount(pdfDoc.numPages);
-        const outputScale = Math.min(window.devicePixelRatio || 1, 2);
+        const outputScale = Math.min(window.devicePixelRatio || 1, 1.5);
 
         for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber += 1) {
           if (!active) break;
           const page = await pdfDoc.getPage(pageNumber);
-          const baseViewport = page.getViewport({ scale: 1.25 });
+          const baseViewport = page.getViewport({ scale: 1.15 });
           const canvas = document.createElement("canvas");
           canvas.width = Math.floor(baseViewport.width * outputScale);
           canvas.height = Math.floor(baseViewport.height * outputScale);
@@ -350,6 +350,9 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
 
           drawWatermarkOnCanvas(ctx, canvas.width, canvas.height, `${watermarkText} • NO SCREENSHOT`);
           container.appendChild(canvas);
+          if (pageNumber === 1 && active) {
+            setRendering(false);
+          }
         }
       } catch (err) {
         if (active) setRenderError(err?.message || "Failed to render PDF preview.");
@@ -834,11 +837,15 @@ export default function DocumentViewerModal({
     : apiUrl(`/api/documents/${doc.id}/download`);
 
   const canDownload = livePermission === "owner" || livePermission === "download";
+  const docRef = useRef(doc);
+  docRef.current = doc;
 
   useEffect(() => {
     let active = true;
+    const abortController = new AbortController();
 
     async function loadDocument() {
+      const currentDoc = docRef.current;
       setLoading(true);
       setError("");
       setTextContent("");
@@ -851,15 +858,16 @@ export default function DocumentViewerModal({
         const res = await fetch(viewEndpoint, {
           credentials: "include",
           headers: authHeaders(),
+          signal: abortController.signal,
         });
         if (!res.ok) {
           const payload = await res.json().catch(() => ({}));
           throw new Error(payload.error || `Access refused (${res.status})`);
         }
 
-        if (doc.is_e2ee) {
+        if (currentDoc.is_e2ee) {
           const cipherBuffer = await res.arrayBuffer();
-          const dekBytes = await unwrapDocumentDek(doc, {
+          const dekBytes = await unwrapDocumentDek(currentDoc, {
             privateKey,
             userPublicKey: user?.public_key,
             linkSecret,
@@ -868,16 +876,19 @@ export default function DocumentViewerModal({
           try {
             plainBuffer = await decryptFileBytes(
               cipherBuffer,
-              doc.encryption_iv,
+              currentDoc.encryption_iv,
               dekBytes,
-              doc.plaintext_sha256 || ""
+              currentDoc.plaintext_sha256 || ""
             );
           } finally {
             dekBytes.fill(0);
           }
 
           if (!active) return;
-          const safeMime = resolveSafeViewerMime(doc.mime_type, doc.original_filename);
+          const safeMime = resolveSafeViewerMime(
+            currentDoc.mime_type,
+            currentDoc.original_filename
+          );
           setContentType(safeMime);
 
           if (safeMime.startsWith("text/") || safeMime.includes("json")) {
@@ -888,10 +899,12 @@ export default function DocumentViewerModal({
           return;
         }
 
-        const headerMime = res.headers.get("content-type") || doc.mime_type || "";
+        const headerMime = res.headers.get("content-type") || currentDoc.mime_type || "";
         const mime = resolveSafeViewerMime(
-          headerMime === "application/octet-stream" ? (doc.mime_type || headerMime) : headerMime,
-          doc.original_filename
+          headerMime === "application/octet-stream"
+            ? (currentDoc.mime_type || headerMime)
+            : headerMime,
+          currentDoc.original_filename
         );
         if (!active) return;
         setContentType(mime);
@@ -904,7 +917,7 @@ export default function DocumentViewerModal({
           if (active) setRawMedia({ bytes: new Uint8Array(buf), mime });
         }
       } catch (err) {
-        if (active) setError(err.message);
+        if (active && err?.name !== "AbortError") setError(err.message);
       } finally {
         if (active) setLoading(false);
       }
@@ -914,8 +927,23 @@ export default function DocumentViewerModal({
 
     return () => {
       active = false;
+      abortController.abort();
     };
-  }, [viewEndpoint, doc, privateKey, user?.public_key, linkSecret]);
+  }, [
+    viewEndpoint,
+    doc.id,
+    doc.is_e2ee,
+    doc.encryption_iv,
+    doc.plaintext_sha256,
+    doc.encrypted_dek,
+    doc.owner_wrapped_dek,
+    doc.key_sender_public_key,
+    doc.mime_type,
+    doc.original_filename,
+    privateKey,
+    user?.public_key,
+    linkSecret,
+  ]);
 
   // Synchronize presentation mode immediately if live permission toggles between view <-> download
   useEffect(() => {
