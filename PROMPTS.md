@@ -611,7 +611,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we built**:
   1. **Universal Filename Truncation (`formatters.js`, `VaultPage.jsx`, `SharedPage.jsx`, `ShareLinkPage.jsx`, `AuditPage.jsx`, `DocAuditModal.jsx`, `ShareModal.jsx`, `app.css`)**: Extracted shared `truncateDisplayName`, `formatBytes`, `getFileExtension`, and `describeFileType` helpers into [formatters.js](frontend/src/utils/formatters.js) and applied `...` truncation plus `title` hover tooltips across Vault list/grid/sidebar/trash/shortcut/clipboard/move-modal rows, Shared With Me, Shared Links, Audit Trail, Share Modal, and Document Viewer.
-  2. **Dedicated File Properties Modal (`FilePropertiesModal.jsx`)**: Built [FilePropertiesModal.jsx](frontend/src/components/FilePropertiesModal.jsx) completely separate from [DocAuditModal.jsx](frontend/src/components/DocAuditModal.jsx), displaying display title, full file name, file extension, friendly file type + MIME type, space used (`bytes` + formatted size), folder/location, upload date, last updated date, owner, access status, encryption mode, active/trash status, SHA-256 checksum, and document ID. Added **Properties** actions to the Vault file context menu, Vault Trash/Shortcut rows, Document Viewer header, Shared With Me cards, and Share Link page.
+  2. **Dedicated File Properties Modal (`FilePropertiesModal.jsx`)**: Built [FilePropertiesModal.jsx](frontend/src/components/FilePropertiesModal.jsx) completely separate from [DocAuditModal.jsx](file:///d:/projects/TrustVault/frontend/src/components/DocAuditModal.jsx), displaying display title, full file name, file extension, friendly file type + MIME type, space used (`bytes` + formatted size), folder/location, upload date, last updated date, owner, access status, encryption mode, active/trash status, SHA-256 checksum, and document ID. Added **Properties** actions to the Vault file context menu, Vault Trash/Shortcut rows, Document Viewer header, Shared With Me cards, and Share Link page.
+
+### Prompt 88
+> *"make it suitable for the mobile version too.. also the unsplash images in the begining gone check about them too.."*
+
+- **What we built**:
+  1. **Restored Unsplash Landing Page Images (`vercel.json`, `__init__.py`)**: Added `https://images.unsplash.com` to the `img-src` Content Security Policy directive in [vercel.json](frontend/vercel.json) and [__init__.py](backend/app/__init__.py) so the landing page hero and feature photos load cleanly without CSP blocks.
+  2. **Mobile-Responsive Layout & Touch Gestures (`VaultPage.jsx`, `app.css`)**: Added a coarse-pointer double-tap handler (`handleTouchAwareSelect`) and `touch-action: manipulation` so single-tap highlights and double-tap opens work reliably on mobile touchscreens; added three-dot kebab buttons to Vault Grid View folder and file cards; prevented `.doc-grid` horizontal overflow (`minmax(min(280px, 100%), 1fr)`); added horizontal table scroll and compact `<= 680px` mobile rules for `.drive-topbar`, `.drive-sidebar`, `.drive-vault-pane`, `.drive-table`, modals, and viewer lightbox bars.
 
 ---
 

@@ -843,6 +843,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .drive-table {
@@ -869,6 +871,7 @@
 .drive-row {
   cursor: pointer;
   user-select: none;
+  touch-action: manipulation;
   transition: background 0.1s ease;
 }
 
@@ -1358,8 +1361,8 @@
 
 .doc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 16px;
 }
 
 .doc-card {
@@ -2146,6 +2149,7 @@
 .fm-grid-item {
   cursor: pointer;
   user-select: none;
+  touch-action: manipulation;
 }
 
 .fm-grid-item--selected {
@@ -2478,5 +2482,88 @@
   .props-row {
     grid-template-columns: 1fr;
     gap: 4px;
+  }
+}
+
+/* Mobile Layout Adjustments */
+@media (max-width: 680px) {
+  .drive-topbar {
+    grid-template-columns: 1fr auto;
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .topbar-search-form {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .drive-body {
+    padding: 0 10px 12px;
+    gap: 10px;
+  }
+
+  .drive-sidebar {
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .drive-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .drive-nav-item {
+    padding: 7px 12px;
+    font-size: 0.82rem;
+  }
+
+  .drive-vault-pane {
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .drive-card-header,
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .drive-card-title {
+    font-size: 1.12rem;
+  }
+
+  .drive-table th:nth-child(2),
+  .drive-table td:nth-child(2),
+  .drive-table th:nth-child(4),
+  .drive-table td:nth-child(4) {
+    display: none;
+  }
+
+  .drive-table th,
+  .drive-row td {
+    padding: 9px 8px;
+  }
+
+  .modal-header {
+    padding: 14px 16px;
+    flex-wrap: wrap;
+  }
+
+  .modal-body,
+  .modal-footer {
+    padding: 14px 16px;
+  }
+
+  .viewer-lightbox-topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .viewer-lightbox-title {
+    max-width: 100%;
+    font-size: 0.82rem;
   }
 }

@@ -217,6 +217,26 @@ export default function VaultPage({ trashMode = false }) {
   const [contextMenu, setContextMenu] = useState(null);
 
   const fileInputRef = useRef(null);
+  const lastTouchTapRef = useRef({ key: "", at: 0 });
+
+  const handleTouchAwareSelect = (e, type, item, onDoubleOpen) => {
+    e.stopPropagation();
+    setSelectedItem({ type, item });
+    const isCoarsePointer =
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(pointer: coarse)").matches;
+    if (!isCoarsePointer || !onDoubleOpen) return;
+
+    const itemKey = `${type}:${item?.id || item?.shortcut_id || ""}`;
+    const now = Date.now();
+    if (lastTouchTapRef.current.key === itemKey && now - lastTouchTapRef.current.at < 350) {
+      lastTouchTapRef.current = { key: "", at: 0 };
+      onDoubleOpen();
+    } else {
+      lastTouchTapRef.current = { key: itemKey, at: now };
+    }
+  };
 
   useEffect(() => {
     if (!contextMenu) return undefined;
@@ -1110,10 +1130,9 @@ export default function VaultPage({ trashMode = false }) {
                     <tr
                       key={folder.id}
                       className={`drive-row ${isSelected ? "selected" : ""}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedItem({ type: "folder", item: folder });
-                      }}
+                      onClick={(e) =>
+                        handleTouchAwareSelect(e, "folder", folder, () => navigateToFolder(folder.id))
+                      }
                       onDoubleClick={() => navigateToFolder(folder.id)}
                       onContextMenu={(e) => openContextMenu(e, "folder", folder)}
                     >
@@ -1163,10 +1182,9 @@ export default function VaultPage({ trashMode = false }) {
                     <tr
                       key={doc.id}
                       className={`drive-row ${isSelected ? "selected" : ""} ${isCut ? "fm-item--cut" : ""}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedItem({ type: "file", item: doc });
-                      }}
+                      onClick={(e) =>
+                        handleTouchAwareSelect(e, "file", doc, () => setViewerDoc(doc))
+                      }
                       onDoubleClick={() => setViewerDoc(doc)}
                       onContextMenu={(e) => openContextMenu(e, "file", doc)}
                     >
@@ -1225,10 +1243,9 @@ export default function VaultPage({ trashMode = false }) {
                     <tr
                       key={`sc-${doc.shortcut_id}`}
                       className={`drive-row ${isSelected ? "selected" : ""}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedItem({ type: "shortcut", item: doc });
-                      }}
+                      onClick={(e) =>
+                        handleTouchAwareSelect(e, "shortcut", doc, () => setViewerDoc(doc))
+                      }
                       onDoubleClick={() => setViewerDoc(doc)}
                     >
                     <td>
@@ -1296,20 +1313,21 @@ export default function VaultPage({ trashMode = false }) {
                   <div
                     className={`doc-card fm-grid-item ${isSelected ? "fm-grid-item--selected" : ""}`}
                     key={folder.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedItem({ type: "folder", item: folder });
-                    }}
+                    onClick={(e) =>
+                      handleTouchAwareSelect(e, "folder", folder, () => navigateToFolder(folder.id))
+                    }
                     onDoubleClick={() => navigateToFolder(folder.id)}
                     onContextMenu={(e) => openContextMenu(e, "folder", folder)}
                   >
                     <div className="doc-card-top">
-                      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                      <div style={{ display: "flex", gap: 12, alignItems: "center", minWidth: 0, flex: 1 }}>
                         <div className={`doc-folder-badge doc-folder-badge--${accent}`}>
                           <Folder size={20} />
                         </div>
-                        <div>
-                          <h3 className="doc-title">{folder.name}</h3>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <h3 className="doc-title" title={folder.name}>
+                            {truncateDisplayName(folder.name, 26)}
+                          </h3>
                           <div className="doc-meta">
                             <span>{folder.folder_count} folders</span>
                             <span>&bull;</span>
@@ -1317,7 +1335,17 @@ export default function VaultPage({ trashMode = false }) {
                           </div>
                         </div>
                       </div>
-                      <span className="badge badge-private">Folder</span>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <span className="badge badge-private">Folder</span>
+                        <button
+                          type="button"
+                          className="drive-kebab-btn"
+                          onClick={(e) => openContextMenu(e, "folder", folder)}
+                          aria-label="Folder options"
+                        >
+                          <MoreVertical size={15} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1333,10 +1361,9 @@ export default function VaultPage({ trashMode = false }) {
                   <div
                     className={`doc-card fm-grid-item ${isSelected ? "fm-grid-item--selected" : ""} ${isCut ? "fm-item--cut" : ""}`}
                     key={doc.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedItem({ type: "file", item: doc });
-                    }}
+                    onClick={(e) =>
+                      handleTouchAwareSelect(e, "file", doc, () => setViewerDoc(doc))
+                    }
                     onDoubleClick={() => setViewerDoc(doc)}
                     onContextMenu={(e) => openContextMenu(e, "file", doc)}
                   >
@@ -1358,9 +1385,19 @@ export default function VaultPage({ trashMode = false }) {
                           </div>
                         </div>
                       </div>
-                      <span className={`badge ${isShared ? "badge-shared" : "badge-private"}`}>
-                        {isShared ? `Shared (${doc.active_share_count})` : "Private"}
-                      </span>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <span className={`badge ${isShared ? "badge-shared" : "badge-private"}`}>
+                          {isShared ? `Shared (${doc.active_share_count})` : "Private"}
+                        </span>
+                        <button
+                          type="button"
+                          className="drive-kebab-btn"
+                          onClick={(e) => openContextMenu(e, "file", doc)}
+                          aria-label="File options"
+                        >
+                          <MoreVertical size={15} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1374,10 +1411,9 @@ export default function VaultPage({ trashMode = false }) {
                   <div
                     className={`doc-card fm-grid-item ${isSelected ? "fm-grid-item--selected" : ""}`}
                     key={`sc-${doc.shortcut_id}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedItem({ type: "shortcut", item: doc });
-                    }}
+                    onClick={(e) =>
+                      handleTouchAwareSelect(e, "shortcut", doc, () => setViewerDoc(doc))
+                    }
                     onDoubleClick={() => setViewerDoc(doc)}
                   >
                     <div className="doc-card-top">
