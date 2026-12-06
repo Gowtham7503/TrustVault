@@ -1818,6 +1818,16 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.profile-view-actions-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 24px 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
 .sessions-card-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 14px;
@@ -2853,6 +2863,10 @@
   }
 
   .sessions-actions-footer {
+    padding: 14px 16px;
+  }
+
+  .profile-view-actions-footer {
     padding: 14px 16px;
   }
 

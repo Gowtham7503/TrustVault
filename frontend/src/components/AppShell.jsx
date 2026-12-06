@@ -1046,41 +1046,7 @@ export default function AppShell({
           >
             <div className="modal-header">
               <h2 className="modal-title">Your Profile</h2>
-              <ModalActionMenu label="Profile actions" onClose={() => setProfileViewOpen(false)}>
-                <label htmlFor="profile-avatar-upload" className="btn btn-primary btn-sm modal-actions-item" style={{ cursor: "pointer" }}>
-                  <Camera size={14} /> {avatarSrc ? "Upload New Photo" : "Upload Photo"}
-                </label>
-                {avatarSrc && (
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={openCropExistingAvatar} disabled={avatarBusy}>
-                    <Crop size={14} /> Crop &amp; Edit Photo
-                  </button>
-                )}
-                {avatarSrc && (
-                  <button type="button" className="btn btn-danger btn-sm" onClick={handleAvatarRemove} disabled={avatarBusy}>
-                    <Trash2 size={14} /> Remove Photo
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => {
-                    setProfileViewOpen(false);
-                    openSessionsModal();
-                  }}
-                >
-                  <MonitorSmartphone size={14} /> Sessions
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => {
-                    setProfileViewOpen(false);
-                    openPasswordModal();
-                  }}
-                >
-                  <KeyRound size={14} /> Password
-                </button>
-              </ModalActionMenu>
+              <ModalActionMenu label="Profile actions" onClose={() => setProfileViewOpen(false)} />
             </div>
             <div className="modal-body" style={{ textAlign: "center" }}>
               {avatarError && (
@@ -1134,6 +1100,21 @@ export default function AppShell({
                 )}
               </div>
 
+            </div>
+            <div className="profile-view-actions-footer">
+              <label htmlFor="profile-avatar-upload" className="btn btn-primary btn-sm" style={{ cursor: "pointer" }}>
+                <Camera size={14} /> {avatarSrc ? "Upload New Photo" : "Upload Photo"}
+              </label>
+              {avatarSrc && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={openCropExistingAvatar} disabled={avatarBusy}>
+                  <Crop size={14} /> Crop &amp; Edit Photo
+                </button>
+              )}
+              {avatarSrc && (
+                <button type="button" className="btn btn-danger btn-sm" onClick={handleAvatarRemove} disabled={avatarBusy}>
+                  <Trash2 size={14} /> Remove Photo
+                </button>
+              )}
             </div>
           </div>
         </div>

@@ -705,6 +705,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Bottom Action for Active Sessions (`AppShell.jsx`, `app.css`)**: Removed the Active Sessions menu and placed “Sign out other devices” in a persistent bottom action row, keeping the header × control.
 
+
+### Prompt 103
+> *"from my profile remove menu button and add first three options at the bottom and remove last two."*
+
+- **What we built**:
+  - **Profile Actions Footer (`AppShell.jsx`, `app.css`)**: Removed the Profile menu, moved Upload Photo, Crop & Edit Photo, and Remove Photo into a bottom action row, and removed Sessions and Password from the profile dialog.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
