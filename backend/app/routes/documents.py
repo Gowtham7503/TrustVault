@@ -4,7 +4,11 @@ from ..extensions import db
 from ..models import Document, DocumentShare, Folder
 from ..services.audit_service import record_audit_event
 from ..services.auth_service import require_auth
-from ..services.authz_service import authorize_document_access, authorize_document_manage
+from ..services.authz_service import (
+    authorize_document_access,
+    authorize_document_manage,
+    mark_document_notifications_read,
+)
 from ..services.storage_service import (
     FileTooLargeError,
     StorageQuotaExceededError,
@@ -280,6 +284,7 @@ def view_document(doc_id: str):
 
     if decision.share is not None:
         decision.share.view_count = (decision.share.view_count or 0) + 1
+    mark_document_notifications_read(user.id, doc.id)
 
     record_audit_event(
         actor_id=user.id,
@@ -332,6 +337,7 @@ def download_document(doc_id: str):
 
     if decision.share is not None:
         decision.share.view_count = (decision.share.view_count or 0) + 1
+    mark_document_notifications_read(user.id, doc.id)
 
     record_audit_event(
         actor_id=user.id,

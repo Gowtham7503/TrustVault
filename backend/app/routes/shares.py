@@ -18,6 +18,7 @@ from ..services.authz_service import (
     VALID_SHARE_PERMISSIONS,
     authorize_document_access,
     authorize_document_manage,
+    mark_document_notifications_read,
 )
 from ..services.storage_service import (
     StorageQuotaExceededError,
@@ -638,6 +639,7 @@ def resolve_share_token(share_token: str):
         payload["encrypted_dek"] = token_obj.encrypted_dek
         if hasattr(token_obj, "key_sender_public_key"):
             payload["key_sender_public_key"] = token_obj.key_sender_public_key
+    mark_document_notifications_read(user.id, doc.id, commit=True)
     return jsonify({"document": payload}), 200
 
 
@@ -743,6 +745,7 @@ def view_via_share_token(share_token: str):
 
     if isinstance(token_obj, (DocumentShare, DocumentShareLink)):
         token_obj.view_count = (token_obj.view_count or 0) + 1
+    mark_document_notifications_read(user.id, doc.id)
 
     record_audit_event(
         actor_id=user.id,
@@ -807,6 +810,7 @@ def download_via_share_token(share_token: str):
     if resp is None:
         return jsonify({"error": "Stored file is unavailable"}), 404
 
+    mark_document_notifications_read(user.id, doc.id)
     record_audit_event(
         actor_id=user.id,
         actor_email=user.email,
@@ -928,6 +932,7 @@ def _save_shared_to_vault(user: User, doc: Document, effective_perm: str, token_
             document_owner_id=user.id,
             details={"saved_from_shared_doc_id": doc.id, "ip": _client_ip()},
         )
+        mark_document_notifications_read(user.id, doc.id)
         db.session.commit()
         return jsonify(
             {
@@ -970,6 +975,7 @@ def _save_shared_to_vault(user: User, doc: Document, effective_perm: str, token_
         permission=effective_perm,
         details={"added_shortcut_to_vault": True, "ip": _client_ip()},
     )
+    mark_document_notifications_read(user.id, doc.id)
     db.session.commit()
     return jsonify(
         {

@@ -1,4 +1,5 @@
 import { authHeaders } from "../api/client";
+import { emitLiveSync } from "./liveSync";
 /**
  * TrustVault client-side End-to-End Encryption (WebCrypto API).
  * Workflow: Original file -> AES-256-GCM using unique 256-bit DEK -> Encrypted file.
@@ -642,6 +643,7 @@ export async function downloadSecureDocument({
     const payload = await res.json().catch(() => ({}));
     throw new Error(payload.error || `Download refused (${res.status})`);
   }
+  emitLiveSync({ path: downloadUrl, method: "GET" });
 
   let outputBlob;
   if (doc.is_e2ee) {

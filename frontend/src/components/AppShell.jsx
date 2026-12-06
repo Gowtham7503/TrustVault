@@ -360,29 +360,32 @@ export default function AppShell({
                 <DefaultPersonSvg size={20} />
               </span>
             )}
-            {unreadCount > 0 && (
-              <span
-                style={{
-                  position: "absolute",
-                  top: -4,
-                  right: -4,
-                  minWidth: 18,
-                  height: 18,
-                  padding: "0 5px",
-                  borderRadius: 999,
-                  background: "#ef4444",
-                  color: "#ffffff",
-                  fontSize: "0.68rem",
-                  fontWeight: 700,
-                  lineHeight: "18px",
-                  textAlign: "center",
-                  boxShadow: "0 0 0 2px #ffffff",
-                }}
-              >
-                {unreadCount > 9 ? "9+" : unreadCount}
-              </span>
-            )}
           </button>
+          {unreadCount > 0 && (
+            <span
+              aria-label={`${unreadCount} unread notifications`}
+              style={{
+                position: "absolute",
+                top: -5,
+                right: -5,
+                minWidth: 19,
+                height: 19,
+                padding: "0 5px",
+                borderRadius: 999,
+                background: "#ef4444",
+                color: "#ffffff",
+                fontSize: "0.68rem",
+                fontWeight: 700,
+                lineHeight: "19px",
+                textAlign: "center",
+                boxShadow: "0 0 0 2px #ffffff",
+                pointerEvents: "none",
+                zIndex: 5,
+              }}
+            >
+              {unreadCount > 9 ? "9+" : unreadCount}
+            </span>
+          )}
 
           {profileOpen && (
             <div className="profile-overlay" role="menu">

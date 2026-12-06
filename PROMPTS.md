@@ -487,6 +487,15 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 70
+> *"that notification symbol on the profile seen half hidden and its not dissapearing when i opened it without the using notification symbol check it once"*
+
+- **What we built**:
+  1. **Unclipped Profile Notification Badge**: Moved the unread counter badge outside `<button className="profile-avatar-btn">` (`overflow: hidden`) into the `.topbar-profile-wrap` container in [AppShell.jsx](frontend/src/components/AppShell.jsx) with `pointerEvents: "none"` and `zIndex: 5` so it renders cleanly at the corner of the avatar without being clipped.
+  2. **Auto-Clear Unread Notification on File Open/Download**: Added `mark_document_notifications_read` in [authz_service.py](backend/app/services/authz_service.py) and invoked it from [documents.py](backend/app/routes/documents.py) (`/view`, `/download`) and [shares.py](backend/app/routes/shares.py) (token resolve/view/download and `save-to-vault`), plus `emitLiveSync` triggers in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) and [e2ee.js](frontend/src/utils/e2ee.js) so opening a shared file directly immediately clears its unread alert badge without clicking the notification menu.
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`

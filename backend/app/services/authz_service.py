@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Optional
-from ..models import Document, DocumentShare, User
+from ..extensions import db
+from ..models import Document, DocumentShare, Notification, User
 
 
 VALID_SHARE_PERMISSIONS = ("view", "download")
@@ -85,3 +86,18 @@ def authorize_document_manage(user: User, doc: Document) -> bool:
 def authorize_audit_read(user: User, doc: Document) -> bool:
     """Only a document's owner or an admin can read its audit log."""
     return doc.owner_id == user.id or user.role == "admin"
+
+
+def mark_document_notifications_read(
+    user_id: str, document_id: str, commit: bool = False
+) -> None:
+    """Clear unread share notifications for a document once the recipient opens or downloads it."""
+    if not user_id or not document_id:
+        return
+    Notification.query.filter_by(
+        user_id=user_id,
+        document_id=document_id,
+        is_read=False,
+    ).update({"is_read": True}, synchronize_session=False)
+    if commit:
+        db.session.commit()

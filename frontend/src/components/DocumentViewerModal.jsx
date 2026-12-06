@@ -17,7 +17,7 @@ import {
   parsePptxBytes,
   parseXlsxBytes,
 } from "../utils/officePreview";
-import { subscribeLivePolling } from "../utils/liveSync";
+import { emitLiveSync, subscribeLivePolling } from "../utils/liveSync";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -911,6 +911,7 @@ export default function DocumentViewerModal({
           const payload = await res.json().catch(() => ({}));
           throw new Error(payload.error || `Access refused (${res.status})`);
         }
+        emitLiveSync({ path: viewEndpoint, method: "GET" });
 
         if (currentDoc.is_e2ee) {
           const cipherBuffer = await res.arrayBuffer();

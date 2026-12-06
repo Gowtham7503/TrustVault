@@ -331,5 +331,26 @@ def test_live_access_status_endpoints_and_patch_share_sync(app):
     assert "ACCESS_DENIED" not in audit_actions
 
 
+def test_opening_shared_file_clears_unread_notification_automatically(app):
+    alice, _ = register_user(app, "alice-autonotif@example.com", full_name="Alice AutoNotif")
+    bob, _ = register_user(app, "bob-autonotif@example.com", full_name="Bob AutoNotif")
+
+    up = _upload(alice, filename="brief.txt", content=b"Auto clear alert payload", title="Auto Clear Doc")
+    assert up.status_code == 201
+    doc_id = up.get_json()["document"]["id"]
+
+    share_res = alice.post(
+        f"/api/documents/{doc_id}/shares",
+        json={"email": "bob-autonotif@example.com", "permission": "view"},
+    )
+    assert share_res.status_code == 201
+    assert bob.get("/api/notifications").get_json()["unread_count"] == 1
+
+    # Bob opens the shared document directly without clicking the notification menu
+    assert bob.get(f"/api/documents/{doc_id}/view").status_code == 200
+    assert bob.get("/api/notifications").get_json()["unread_count"] == 0
+
+
+
 
 
