@@ -479,6 +479,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 69
+> *"the pdf is glitching while opening its not opening perfectly. I think the decryption is done perfectly but the problem is with opening the file."*
+
+- **What we built**:
+  1. **Unified Stable `PdfCanvasViewer` & CSP Font/WASM/Worker Allowances**: Updated Content-Security-Policy in [vercel.json](vercel.json), [frontend/vercel.json](frontend/vercel.json), and [__init__.py](backend/app/__init__.py) to permit `font-src ... data: blob:`, `worker-src 'self' blob:`, and `'wasm-unsafe-eval'` required by `pdfjs-dist` v6 embedded fonts/decoders. Upgraded [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) so both View-Only and Download-permitted PDFs render via container-fit `PdfCanvasViewer` (eliminating mobile `<iframe src="blob:...">` glitches), added `currentRenderTask.cancel()` cleanup and deferred DOM clearing until `loadingTask.promise` resolves, and stabilized `onCurtainChange` callbacks via a ref.
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`

@@ -90,10 +90,12 @@ function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, childre
   const [holdingReveal, setHoldingReveal] = useState(false);
 
   const isShielded = Boolean(curtainReason) || (holdLockEnabled && !holdingReveal);
+  const onCurtainChangeRef = useRef(onCurtainChange);
+  onCurtainChangeRef.current = onCurtainChange;
 
   useEffect(() => {
-    onCurtainChange?.(isShielded);
-  }, [isShielded, onCurtainChange]);
+    onCurtainChangeRef.current?.(isShielded);
+  }, [isShielded]);
 
   useEffect(() => {
     const activateCurtain = (reason) => {
@@ -295,7 +297,7 @@ function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, childre
   );
 }
 
-function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
+function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true }) {
   const containerRef = useRef(null);
   const [rendering, setRendering] = useState(true);
   const [renderError, setRenderError] = useState("");
@@ -305,15 +307,18 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
     let active = true;
     let loadingTask = null;
     let pdfDoc = null;
+    let currentRenderTask = null;
     const container = containerRef.current;
 
     async function renderPdfPages() {
       if (!pdfBytes || !container) return;
       setRendering(true);
       setRenderError("");
-      container.innerHTML = "";
       try {
-        loadingTask = pdfjsLib.getDocument({ data: pdfBytes.slice() });
+        loadingTask = pdfjsLib.getDocument({
+          data: pdfBytes.slice(),
+          useSystemFonts: true,
+        });
         pdfDoc = await loadingTask.promise;
         if (!active) {
           if (typeof loadingTask?.destroy === "function") {
@@ -321,41 +326,55 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
           }
           return;
         }
+        container.innerHTML = "";
         setPageCount(pdfDoc.numPages);
         const outputScale = Math.min(window.devicePixelRatio || 1, 1.5);
+        const availableWidth = Math.max(260, container.clientWidth ? container.clientWidth - 20 : 680);
 
         for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber += 1) {
           if (!active) break;
           const page = await pdfDoc.getPage(pageNumber);
-          const baseViewport = page.getViewport({ scale: 1.15 });
+          if (!active) break;
+          const unitViewport = page.getViewport({ scale: 1 });
+          const fitScale = Math.max(0.65, Math.min(1.35, availableWidth / unitViewport.width));
+          const baseViewport = page.getViewport({ scale: fitScale });
           const canvas = document.createElement("canvas");
-          canvas.width = Math.floor(baseViewport.width * outputScale);
-          canvas.height = Math.floor(baseViewport.height * outputScale);
+          canvas.width = Math.max(1, Math.floor(baseViewport.width * outputScale));
+          canvas.height = Math.max(1, Math.floor(baseViewport.height * outputScale));
           canvas.style.width = `${Math.floor(baseViewport.width)}px`;
           canvas.style.maxWidth = "100%";
           canvas.style.height = "auto";
+          canvas.style.aspectRatio = `${baseViewport.width} / ${baseViewport.height}`;
           canvas.style.display = "block";
           canvas.style.margin = "0 auto 14px auto";
           canvas.style.borderRadius = "8px";
           canvas.style.boxShadow = "0 1px 6px rgba(15, 23, 42, 0.12)";
           canvas.style.background = "#ffffff";
-          canvas.style.pointerEvents = "none";
-          canvas.style.userSelect = "none";
-          canvas.style.webkitTouchCallout = "none";
+          if (protectedView) {
+            canvas.style.pointerEvents = "none";
+            canvas.style.userSelect = "none";
+            canvas.style.webkitTouchCallout = "none";
+          }
 
           const ctx = canvas.getContext("2d");
           const transform = outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : null;
-          await page.render({ canvasContext: ctx, transform, viewport: baseViewport }).promise;
+          currentRenderTask = page.render({ canvasContext: ctx, transform, viewport: baseViewport });
+          await currentRenderTask.promise;
+          currentRenderTask = null;
           if (!active) break;
 
-          drawWatermarkOnCanvas(ctx, canvas.width, canvas.height, `${watermarkText} • NO SCREENSHOT`);
+          if (protectedView) {
+            drawWatermarkOnCanvas(ctx, canvas.width, canvas.height, `${watermarkText} • NO SCREENSHOT`);
+          }
           container.appendChild(canvas);
           if (pageNumber === 1 && active) {
             setRendering(false);
           }
         }
       } catch (err) {
-        if (active) setRenderError(err?.message || "Failed to render PDF preview.");
+        if (active && err?.name !== "RenderingCancelledException") {
+          setRenderError(err?.message || "Failed to render PDF preview.");
+        }
       } finally {
         if (active) setRendering(false);
       }
@@ -364,6 +383,13 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
     renderPdfPages();
     return () => {
       active = false;
+      if (currentRenderTask && typeof currentRenderTask.cancel === "function") {
+        try {
+          currentRenderTask.cancel();
+        } catch {
+          // Ignore already finished render tasks
+        }
+      }
       if (pdfDoc && typeof pdfDoc.cleanup === "function") {
         Promise.resolve(pdfDoc.cleanup()).catch(() => {});
       }
@@ -371,14 +397,15 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
         Promise.resolve(loadingTask.destroy()).catch(() => {});
       }
     };
-  }, [pdfBytes, watermarkText]);
+  }, [pdfBytes, watermarkText, protectedView]);
 
-  return (
-    <ProtectedViewOnlyShell
-      label={`View-Only Protected PDF (${pageCount || "..."} page${pageCount === 1 ? "" : "s"})`}
-      watermarkText={watermarkText}
-    >
-      {rendering && <p style={{ color: "#cbd5e1", fontSize: "0.85rem", margin: "0 0 8px" }}>Rendering protected pages...</p>}
+  const pdfBody = (
+    <>
+      {rendering && (
+        <p style={{ color: protectedView ? "#cbd5e1" : "#64748b", fontSize: "0.85rem", margin: "0 0 8px" }}>
+          Rendering {protectedView ? "protected " : ""}PDF pages...
+        </p>
+      )}
       {renderError && (
         <div className="alert alert-error">
           <span>{renderError}</span>
@@ -389,12 +416,32 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
         style={{
           maxHeight: "60vh",
           overflowY: "auto",
-          touchAction: "pan-y",
+          touchAction: protectedView ? "pan-y" : "auto",
           padding: "10px",
           background: "#e2e8f0",
           borderRadius: 10,
         }}
       />
+    </>
+  );
+
+  if (!protectedView) {
+    return (
+      <div>
+        <div style={{ fontSize: "0.75rem", color: "#64748b", marginBottom: 8 }}>
+          PDF Preview ({pageCount || "..."} page{pageCount === 1 ? "" : "s"})
+        </div>
+        {pdfBody}
+      </div>
+    );
+  }
+
+  return (
+    <ProtectedViewOnlyShell
+      label={`View-Only Protected PDF (${pageCount || "..."} page${pageCount === 1 ? "" : "s"})`}
+      watermarkText={watermarkText}
+    >
+      {pdfBody}
     </ProtectedViewOnlyShell>
   );
 }
@@ -956,7 +1003,7 @@ export default function DocumentViewerModal({
     }
 
     const mime = rawMedia.mime || "";
-    if (!canDownload && mime.includes("pdf")) {
+    if (mime.includes("pdf")) {
       setBlobUrl("");
       setImageData(null);
       setOfficeData(null);
@@ -1155,18 +1202,11 @@ export default function DocumentViewerModal({
             </div>
           )}
 
-          {!loading && !error && isPdf && !canDownload && pdfBytes && (
-            <WatermarkedPdfCanvasViewer
+          {!loading && !error && isPdf && pdfBytes && (
+            <PdfCanvasViewer
               pdfBytes={pdfBytes}
               watermarkText={viewerWatermark}
-            />
-          )}
-
-          {!loading && !error && isPdf && canDownload && blobUrl && (
-            <iframe
-              title={doc.title}
-              src={blobUrl}
-              className="viewer-frame"
+              protectedView={!canDownload}
             />
           )}
 
