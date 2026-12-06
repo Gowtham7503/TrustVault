@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Download, Lock, ShieldCheck, X } from "lucide-react";
+import { Download, Lock, Maximize2, Minimize2, ShieldCheck, X } from "lucide-react";
 import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -297,7 +297,7 @@ function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, childre
   );
 }
 
-function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true }) {
+function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScreen = false }) {
   const containerRef = useRef(null);
   const [rendering, setRendering] = useState(true);
   const [renderError, setRenderError] = useState("");
@@ -329,14 +329,18 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true }) {
         container.innerHTML = "";
         setPageCount(pdfDoc.numPages);
         const outputScale = Math.min(window.devicePixelRatio || 1, 1.5);
-        const availableWidth = Math.max(260, container.clientWidth ? container.clientWidth - 20 : 680);
+        const availableWidth = Math.max(
+          260,
+          container.clientWidth ? container.clientWidth - 20 : (fitScreen ? 1080 : 680)
+        );
+        const maxScale = fitScreen ? 1.85 : 1.35;
 
         for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber += 1) {
           if (!active) break;
           const page = await pdfDoc.getPage(pageNumber);
           if (!active) break;
           const unitViewport = page.getViewport({ scale: 1 });
-          const fitScale = Math.max(0.65, Math.min(1.35, availableWidth / unitViewport.width));
+          const fitScale = Math.max(0.65, Math.min(maxScale, availableWidth / unitViewport.width));
           const baseViewport = page.getViewport({ scale: fitScale });
           const canvas = document.createElement("canvas");
           canvas.width = Math.max(1, Math.floor(baseViewport.width * outputScale));
@@ -397,7 +401,7 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true }) {
         Promise.resolve(loadingTask.destroy()).catch(() => {});
       }
     };
-  }, [pdfBytes, watermarkText, protectedView]);
+  }, [pdfBytes, watermarkText, protectedView, fitScreen]);
 
   const pdfBody = (
     <>
@@ -413,8 +417,8 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true }) {
       )}
       <div
         ref={containerRef}
+        className="viewer-media-scroll"
         style={{
-          maxHeight: "60vh",
           overflowY: "auto",
           touchAction: protectedView ? "pan-y" : "auto",
           padding: "10px",
@@ -519,9 +523,8 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText }) {
         )}
         <canvas
           ref={canvasRef}
+          className="viewer-fit-media"
           style={{
-            maxWidth: "100%",
-            maxHeight: "60vh",
             borderRadius: 8,
             display: "inline-block",
             pointerEvents: "none",
@@ -570,9 +573,9 @@ function ProtectedViewOnlyVideoViewer({ mediaUrl, watermarkText }) {
           disablePictureInPicture
           disableRemotePlayback
           onContextMenu={(e) => e.preventDefault()}
+          className="viewer-fit-media"
           style={{
             width: "100%",
-            maxHeight: "58vh",
             borderRadius: 10,
             background: "#020617",
           }}
@@ -669,13 +672,13 @@ function OfficeDocumentViewer({ officeData, watermarkText, readOnlyProtected }) 
 
   const bodyContent = (
     <div
+      className="viewer-media-scroll"
       style={{
         position: "relative",
         background: "#ffffff",
         color: "#0f172a",
         borderRadius: 10,
         padding: 18,
-        maxHeight: "60vh",
         overflowY: "auto",
         touchAction: readOnlyProtected ? "pan-y" : "auto",
       }}
@@ -869,7 +872,22 @@ export default function DocumentViewerModal({
   const [contentType, setContentType] = useState("");
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [fitScreen, setFitScreen] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        if (fitScreen) {
+          setFitScreen(false);
+        } else {
+          onClose?.();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [fitScreen, onClose]);
 
   useEffect(() => {
     setLivePermission(permission);
@@ -1112,8 +1130,8 @@ export default function DocumentViewerModal({
   const viewerWatermark = `${user?.email || "TrustVault Viewer"} • ${openedAtUtc} UTC`;
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true">
-      <div className="modal-panel modal-panel--wide">
+    <div className={`modal-backdrop ${fitScreen ? "modal-backdrop--fitscreen" : ""}`} role="dialog" aria-modal="true">
+      <div className={`modal-panel modal-panel--wide ${fitScreen ? "modal-panel--fitscreen" : ""}`}>
         <div className="modal-header">
           <div>
             <h2 className="modal-title">{doc.title}</h2>
@@ -1157,6 +1175,15 @@ export default function DocumentViewerModal({
                 View Only
               </span>
             )}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setFitScreen((prev) => !prev)}
+              title={fitScreen ? "Exit Fit Screen" : "Fit Screen View"}
+            >
+              {fitScreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              {fitScreen ? "Exit Fit" : "Fit Screen"}
+            </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
               <X size={16} />
             </button>
@@ -1197,7 +1224,8 @@ export default function DocumentViewerModal({
               <img
                 src={blobUrl}
                 alt={doc.title}
-                style={{ maxWidth: "100%", maxHeight: "62vh", borderRadius: 12 }}
+                className="viewer-fit-media"
+                style={{ borderRadius: 12 }}
                 draggable={canDownload}
               />
             </div>
@@ -1208,6 +1236,7 @@ export default function DocumentViewerModal({
               pdfBytes={pdfBytes}
               watermarkText={viewerWatermark}
               protectedView={!canDownload}
+              fitScreen={fitScreen}
             />
           )}
 
@@ -1224,7 +1253,8 @@ export default function DocumentViewerModal({
                 src={blobUrl}
                 controls
                 playsInline
-                style={{ width: "100%", maxHeight: "62vh", borderRadius: 12, background: "#020617" }}
+                className="viewer-fit-media"
+                style={{ width: "100%", borderRadius: 12, background: "#020617" }}
               />
             </div>
           )}

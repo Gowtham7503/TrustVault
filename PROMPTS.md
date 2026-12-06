@@ -496,6 +496,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 71
+> *"give fit screen view access to every file i opened."*
+
+- **What we built**:
+  1. **Universal Fit Screen View (`DocumentViewerModal.jsx` & `app.css`)**: Added a `Fit Screen` / `Exit Fit` (`Maximize2` / `Minimize2`) toggle in the header of [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) (plus `Escape` support to exit Fit Screen first) backed by `.modal-backdrop--fitscreen`, `.modal-panel--fitscreen`, `--viewer-media-max-h`, `.viewer-fit-media`, and `.viewer-media-scroll` in [app.css](frontend/src/styles/app.css). All opened file types—Photos, PDFs (`PdfCanvasViewer` dynamically fits the expanded screen width/height), Videos, Audio, Word, PowerPoint, Excel, and Text—scale cleanly to fit the full viewport in both View-Only and Download-permitted modes.
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`
