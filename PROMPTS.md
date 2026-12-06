@@ -554,6 +554,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Clear Notifications Button & Endpoint (`shares.py`, `client.js`, `AppShell.jsx`, `test_share_links.py`)**: Added `DELETE /api/notifications` (`clear_notifications`) in [shares.py](backend/app/routes/shares.py) to delete all notifications owned by the current user, `api.clearNotifications` in [client.js](frontend/src/api/client.js), a `Clear all` action button in the profile menu's Notifications header in [AppShell.jsx](frontend/src/components/AppShell.jsx) (with local dismissal + mark-read fallback if the backend endpoint isn't rolled out yet), and `DELETE /api/notifications` test coverage in `test_email_check_profile_notifications_and_save_to_vault` inside [test_share_links.py](backend/tests/test_share_links.py).
 
+### Prompt 79
+> *"add lan adding feature. like there is like a device which can share any file with the help of the device connected to same network. add this feature navigation to the profile."*
+
+- **What we built**:
+  1. **Same-Network LAN Device Discovery & Signaling Backend (`models.py`, `lan.py`, `db_migrate.py`, `__init__.py`, `test_lan.py`)**: Added `LanPeer`, `LanLink`, and `LanSignal` models in [models.py](backend/app/models.py) plus `lan_bp` (`/api/lan/peers/heartbeat`, `/api/lan/peers/<id>/offline`, `/api/lan/pair`, `/api/lan/signals`) in [lan.py](backend/app/routes/lan.py). Devices sharing the same hashed network prefix (`/24` private IPv4, `/64` IPv6, exact router NAT IPv4, or `loopback`) discover each other automatically without exposing raw IP addresses, with optional 6-character Pair Code linking across dual-stack subnets and isolated signaling checks tested in [test_lan.py](backend/tests/test_lan.py).
+  2. **Peer-to-Peer WebRTC LAN Share UI & Profile Navigation (`LanSharePage.jsx`, `AppShell.jsx`, `App.jsx`, `client.js`, `app.css`)**: Added **LAN Device Share** (`/lan`) directly in the profile overlay navigation inside [AppShell.jsx](frontend/src/components/AppShell.jsx). Built [LanSharePage.jsx](frontend/src/pages/LanSharePage.jsx) supporting device naming, visibility toggle, 6-character pair code linking, sending any local file or locally decrypted Vault file directly over WebRTC `RTCDataChannel` (`64 KB` chunks with live progress bar), accept/decline prompts, and optional E2EE re-encryption & save directly into the receiver's Vault.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

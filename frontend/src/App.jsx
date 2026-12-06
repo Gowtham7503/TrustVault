@@ -6,6 +6,7 @@ import { extractShareSecretFromHash } from "./utils/e2ee";
 import AuditPage from "./pages/AuditPage";
 import AuthPage from "./pages/AuthPage";
 import LandingPage from "./pages/LandingPage";
+import LanSharePage from "./pages/LanSharePage";
 import ShareLinkPage from "./pages/ShareLinkPage";
 import SharedPage from "./pages/SharedPage";
 import VaultPage from "./pages/VaultPage";
@@ -178,6 +179,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <AuditPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/lan"
+            element={
+              <ProtectedRoute>
+                <LanSharePage />
               </ProtectedRoute>
             }
           />

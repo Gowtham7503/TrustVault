@@ -192,4 +192,15 @@ export const api = {
   },
   getDocumentAudit: (docId) => apiRequest(`/api/documents/${docId}/audit`),
   verifyAuditChain: () => apiRequest("/api/audit-logs/verify"),
+
+  lanHeartbeat: (payload) =>
+    apiRequest("/api/lan/peers/heartbeat", { method: "POST", body: payload }),
+  lanOffline: (peerId) =>
+    apiRequest(`/api/lan/peers/${peerId}/offline`, { method: "POST" }),
+  lanPairByCode: (payload) =>
+    apiRequest("/api/lan/pair", { method: "POST", body: payload }),
+  lanSendSignal: (payload) =>
+    apiRequest("/api/lan/signals", { method: "POST", body: payload }),
+  lanPollSignals: (peerId) =>
+    apiRequest(`/api/lan/signals?peer_id=${encodeURIComponent(peerId)}`),
 };

@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  Wifi,
   X,
 } from "lucide-react";
 import { api, apiUrl, authHeaders } from "../api/client";
@@ -527,6 +528,14 @@ export default function AppShell({
                 >
                   <ShieldCheck size={16} />
                   <span>Audit Trail</span>
+                </NavLink>
+                <NavLink
+                  to="/lan"
+                  onClick={() => setProfileOpen(false)}
+                  className={({ isActive }) => `profile-nav-item ${isActive ? "active" : ""}`}
+                >
+                  <Wifi size={16} />
+                  <span>LAN Device Share</span>
                 </NavLink>
               </nav>
 
