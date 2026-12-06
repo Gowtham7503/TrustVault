@@ -6,6 +6,7 @@ import {
   FolderLock,
   Laptop,
   Link2,
+  Radio,
   RefreshCw,
   Send,
   Smartphone,
@@ -22,9 +23,20 @@ import {
   encryptFileWithUniqueDek,
   unwrapDocumentDek,
 } from "../utils/e2ee";
+import {
+  clearPendingLanOffer,
+  detectDefaultDevice,
+  formatTransferBytes,
+  getPendingLanOffer,
+  getStoredDeviceName,
+  getStoredDiscoverable,
+  getStoredPeerId,
+  setStoredDeviceName,
+  setStoredDiscoverable,
+  setStoredPeerId,
+} from "../utils/lanDevice";
 import AppShell from "../components/AppShell";
 
-const DEVICE_NAME_STORAGE_KEY = "tv_lan_device_name";
 const CHUNK_SIZE = 65536; // 64 KB WebRTC DataChannel chunks
 const EOF_MARKER = "__TV_EOF__";
 const MAX_VAULT_SAVE_BYTES = 10 * 1024 * 1024;
@@ -32,56 +44,33 @@ const RTC_CONFIG = {
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
 };
 
-function detectDefaultDevice() {
-  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
-  let os = "Device";
-  if (/Windows/i.test(ua)) os = "Windows";
-  else if (/Android/i.test(ua)) os = "Android";
-  else if (/iPhone/i.test(ua)) os = "iPhone";
-  else if (/iPad/i.test(ua)) os = "iPad";
-  else if (/Mac OS X|Macintosh/i.test(ua)) os = "Mac";
-  else if (/Linux/i.test(ua)) os = "Linux";
-
-  let browser = "Browser";
-  if (/Edg\//i.test(ua)) browser = "Edge";
-  else if (/Chrome\//i.test(ua)) browser = "Chrome";
-  else if (/Firefox\//i.test(ua)) browser = "Firefox";
-  else if (/Safari\//i.test(ua)) browser = "Safari";
-
-  let deviceType = "desktop";
-  if (/iPad|Tablet/i.test(ua)) deviceType = "tablet";
-  else if (/Mobile|Android|iPhone/i.test(ua)) deviceType = "mobile";
-
-  return { defaultName: `${os} · ${browser}`, deviceType };
-}
-
-function formatBytes(bytes = 0) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
-
 function DeviceIcon({ type, size = 20 }) {
   if (type === "mobile") return <Smartphone size={size} />;
   if (type === "tablet") return <Tablet size={size} />;
   return <Laptop size={size} />;
 }
 
+// Radial placement angles so up to 8 online devices pop up nicely around the center radar hub
+const RADAR_SLOTS = [
+  { x: 20, y: 24 },
+  { x: 80, y: 24 },
+  { x: 16, y: 72 },
+  { x: 84, y: 72 },
+  { x: 50, y: 14 },
+  { x: 50, y: 86 },
+  { x: 12, y: 48 },
+  { x: 88, y: 48 },
+];
+
 export default function LanSharePage() {
   const { user, privateKey } = useAuth();
   const [{ defaultName, deviceType }] = useState(() => detectDefaultDevice());
 
-  const [deviceName, setDeviceName] = useState(() => {
-    try {
-      return localStorage.getItem(DEVICE_NAME_STORAGE_KEY) || defaultName;
-    } catch {
-      return defaultName;
-    }
-  });
-  const [discoverable, setDiscoverable] = useState(true);
+  const [deviceName, setDeviceName] = useState(() => getStoredDeviceName(defaultName));
+  const [discoverable, setDiscoverable] = useState(() => getStoredDiscoverable());
   const [myPeer, setMyPeer] = useState(null);
   const [nearbyPeers, setNearbyPeers] = useState([]);
+  const [activePopupPeerId, setActivePopupPeerId] = useState(null);
   const [pairCodeInput, setPairCodeInput] = useState("");
   const [pairing, setPairing] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -96,13 +85,22 @@ export default function LanSharePage() {
   const [vaultLoading, setVaultLoading] = useState(false);
   const [preparingVaultDoc, setPreparingVaultDoc] = useState(false);
 
-  const [incomingOffer, setIncomingOffer] = useState(null);
-  const [saveIncomingToVault, setSaveIncomingToVault] = useState(false);
+  const [incomingOffer, setIncomingOffer] = useState(() => {
+    const pending = getPendingLanOffer();
+    if (pending) clearPendingLanOffer();
+    return pending;
+  });
+  const [saveIncomingToVault, setSaveIncomingToVault] = useState(() => {
+    const pending = getPendingLanOffer();
+    return pending ? Number(pending.sizeBytes || 0) <= MAX_VAULT_SAVE_BYTES : false;
+  });
   const [activeTransfer, setActiveTransfer] = useState(null);
   const [transferHistory, setTransferHistory] = useState([]);
 
   const localFileInputRef = useRef(null);
-  const peerIdRef = useRef(null);
+  const peerIdRef = useRef(getStoredPeerId());
+  const knownPeerIdsRef = useRef(new Set());
+  const initialScanDoneRef = useRef(false);
   const txSessionRef = useRef(null);
   const rxSessionRef = useRef(null);
   const activeTransferRef = useRef(null);
@@ -145,9 +143,28 @@ export default function LanSharePage() {
           device_type: deviceType,
           discoverable,
         });
-        peerIdRef.current = res.peer?.id || null;
+        if (res.peer?.id) {
+          peerIdRef.current = res.peer.id;
+          setStoredPeerId(res.peer.id);
+        }
         setMyPeer(res.peer || null);
-        setNearbyPeers(res.nearby_peers || []);
+
+        const nextPeers = res.nearby_peers || [];
+        setNearbyPeers(nextPeers);
+
+        // Announce newly popped-up online devices after the initial scan completes
+        const nextIds = new Set(nextPeers.map((p) => p.id));
+        if (initialScanDoneRef.current) {
+          const newlyOnline = nextPeers.filter((p) => !knownPeerIdsRef.current.has(p.id));
+          if (newlyOnline.length > 0) {
+            setNotice(
+              `${newlyOnline.map((p) => p.device_name).join(", ")} came online on your network.`
+            );
+          }
+        }
+        knownPeerIdsRef.current = nextIds;
+        initialScanDoneRef.current = true;
+
         if (!silent) setError("");
       } catch (err) {
         if (!silent || err?.status === 404) {
@@ -208,7 +225,9 @@ export default function LanSharePage() {
             ? { ...prev, status: "completed", progress: 100, transferredBytes: totalBytes }
             : prev
         );
-        setNotice(`Sent "${file.name}" (${formatBytes(totalBytes)}) directly over LAN to ${peerLabel}.`);
+        setNotice(
+          `Sent "${file.name}" (${formatTransferBytes(totalBytes)}) directly over LAN to ${peerLabel}.`
+        );
         recordHistory({
           direction: "Sent",
           filename: file.name,
@@ -275,7 +294,9 @@ export default function LanSharePage() {
           ? { ...prev, status: "completed", progress: 100, transferredBytes: blob.size }
           : prev
       );
-      setNotice(`Received "${filename}" (${formatBytes(blob.size)}) from ${peerLabel}${vaultSavedMsg}.`);
+      setNotice(
+        `Received "${filename}" (${formatTransferBytes(blob.size)}) from ${peerLabel}${vaultSavedMsg}.`
+      );
       recordHistory({
         direction: "Received",
         filename,
@@ -428,14 +449,14 @@ export default function LanSharePage() {
     [closeRtcSession, sendFileOverDataChannel]
   );
 
-  // Heartbeat & signal polling loop
+  // Heartbeat & signal polling loop on /lan
   useEffect(() => {
     let active = true;
     refreshHeartbeat(false);
 
     const hbTimer = setInterval(() => {
       if (active) refreshHeartbeat(true);
-    }, 5000);
+    }, 3000);
 
     const sigTimer = setInterval(async () => {
       if (!active || !peerIdRef.current) return;
@@ -447,7 +468,7 @@ export default function LanSharePage() {
       } catch {
         // Ignore transient polling interruptions
       }
-    }, 1200);
+    }, 1000);
 
     const handleBeforeUnload = () => {
       if (!peerIdRef.current) return;
@@ -471,22 +492,20 @@ export default function LanSharePage() {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       closeRtcSession(txSessionRef);
       closeRtcSession(rxSessionRef);
-      if (peerIdRef.current) {
-        api.lanOffline(peerIdRef.current).catch(() => {});
-        peerIdRef.current = null;
-      }
     };
   }, [refreshHeartbeat, handleIncomingSignal, closeRtcSession]);
+
+  const handleToggleDiscoverable = () => {
+    const next = !discoverable;
+    setDiscoverable(next);
+    setStoredDiscoverable(next);
+  };
 
   const handleSaveDeviceName = (e) => {
     e.preventDefault();
     const cleaned = deviceName.trim() || defaultName;
     setDeviceName(cleaned);
-    try {
-      localStorage.setItem(DEVICE_NAME_STORAGE_KEY, cleaned);
-    } catch {
-      // Ignore storage errors
-    }
+    setStoredDeviceName(cleaned);
     refreshHeartbeat(false);
     setNotice(`Device name updated to "${cleaned}".`);
   };
@@ -518,7 +537,10 @@ export default function LanSharePage() {
       setError("Cannot share an empty file.");
       return;
     }
-    if (activeTransferRef.current && ["awaiting_accept", "connecting", "transferring"].includes(activeTransferRef.current.status)) {
+    if (
+      activeTransferRef.current &&
+      ["awaiting_accept", "connecting", "transferring"].includes(activeTransferRef.current.status)
+    ) {
       setError("Finish or cancel the current LAN transfer before starting another.");
       return;
     }
@@ -542,6 +564,7 @@ export default function LanSharePage() {
 
     setError("");
     setNotice("");
+    setActivePopupPeerId(null);
     setActiveTransfer({
       id: transferId,
       direction: "outgoing",
@@ -580,6 +603,7 @@ export default function LanSharePage() {
     const offer = incomingOffer;
     const shouldSave = saveIncomingToVault;
     setIncomingOffer(null);
+    clearPendingLanOffer();
     closeRtcSession(rxSessionRef);
 
     const peerLabel = `${offer.senderDeviceName}${offer.senderEmail ? ` (${offer.senderEmail})` : ""}`;
@@ -686,6 +710,7 @@ export default function LanSharePage() {
     if (!incomingOffer || !myPeer?.id) return;
     const offer = incomingOffer;
     setIncomingOffer(null);
+    clearPendingLanOffer();
     try {
       await api.lanSendSignal({
         from_peer_id: myPeer.id,
@@ -719,6 +744,7 @@ export default function LanSharePage() {
   };
 
   const openVaultFilePicker = async (peer) => {
+    setActivePopupPeerId(null);
     setVaultModalPeer(peer);
     setVaultLoading(true);
     setError("");
@@ -796,18 +822,18 @@ export default function LanSharePage() {
 
   return (
     <AppShell searchPlaceholder="Search disabled on LAN Share">
-      <div className="drive-vault-pane">
+      <div className="drive-vault-pane" onClick={() => setActivePopupPeerId(null)}>
         <div className="drive-card-header">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span className="lan-header-badge">
-              <Wifi size={18} />
+              <Radio size={18} />
             </span>
             <div>
               <h1 className="drive-card-title" style={{ margin: 0 }}>
-                LAN Device Share
+                LAN Device Radar
               </h1>
               <div style={{ fontSize: "0.82rem", color: "#64748b", marginTop: 2 }}>
-                Discover devices on your Wi-Fi or local network and stream any file directly peer-to-peer.
+                Continuously scanning for online TrustVault devices on your Wi-Fi or local network.
               </div>
             </div>
           </div>
@@ -818,7 +844,7 @@ export default function LanSharePage() {
             onClick={() => refreshHeartbeat(false)}
           >
             <RefreshCw size={14} />
-            Scan Network
+            Scan Now
           </button>
         </div>
 
@@ -826,7 +852,6 @@ export default function LanSharePage() {
         {notice && <div className="alert alert-success">{notice}</div>}
 
         <div className="drive-scroll-area" style={{ paddingRight: 4 }}>
-          {/* Hidden file picker for sending any local file */}
           <input
             ref={localFileInputRef}
             type="file"
@@ -848,7 +873,7 @@ export default function LanSharePage() {
                   Incoming LAN File from {incomingOffer.senderDeviceName}
                 </div>
                 <div style={{ fontSize: "0.83rem", color: "#475569", marginTop: 2 }}>
-                  <strong>{incomingOffer.filename}</strong> &bull; {formatBytes(incomingOffer.sizeBytes)}
+                  <strong>{incomingOffer.filename}</strong> &bull; {formatTransferBytes(incomingOffer.sizeBytes)}
                   {incomingOffer.senderEmail ? ` • ${incomingOffer.senderEmail}` : ""}
                 </div>
                 <label className="lan-save-vault-check">
@@ -860,7 +885,7 @@ export default function LanSharePage() {
                   />
                   <span>
                     Also encrypt &amp; save to My Vault{" "}
-                    {incomingOffer.sizeBytes > MAX_VAULT_SAVE_BYTES ? "(files ≤ 10 MB only)" : ""}
+                    {incomingOffer.sizeBytes > MAX_VAULT_SAVE_BYTES ? "(files <= 10 MB only)" : ""}
                   </span>
                 </label>
               </div>
@@ -890,7 +915,7 @@ export default function LanSharePage() {
                     {activeTransfer.status === "awaiting_accept" && "Waiting for receiver to accept..."}
                     {activeTransfer.status === "connecting" && "Establishing direct LAN tunnel..."}
                     {activeTransfer.status === "transferring" &&
-                      `${formatBytes(activeTransfer.transferredBytes)} / ${formatBytes(activeTransfer.sizeBytes)} (${activeTransfer.progress}%)`}
+                      `${formatTransferBytes(activeTransfer.transferredBytes)} / ${formatTransferBytes(activeTransfer.sizeBytes)} (${activeTransfer.progress}%)`}
                     {activeTransfer.status === "completed" && "Transfer complete"}
                     {activeTransfer.status === "failed" && "Transfer interrupted"}
                   </div>
@@ -921,8 +946,94 @@ export default function LanSharePage() {
             </div>
           )}
 
-          {/* Top Grid: This Device Settings + Pair Code Connector */}
-          <div className="lan-top-grid">
+          {/* Live Animated Background Scanning Radar */}
+          <div className="lan-radar-stage" aria-label="Live LAN network scanner">
+            <div className="lan-radar-rings" aria-hidden="true">
+              <div className="lan-radar-ring lan-radar-ring--1" />
+              <div className="lan-radar-ring lan-radar-ring--2" />
+              <div className="lan-radar-ring lan-radar-ring--3" />
+              <div className="lan-radar-pulse" />
+              {discoverable && <div className="lan-radar-sweep" />}
+            </div>
+
+            <div className="lan-radar-status-pill">
+              <span className={`lan-live-dot ${discoverable ? "online" : "offline"}`} />
+              <span>
+                {loading
+                  ? "Starting network scanner..."
+                  : discoverable
+                    ? nearbyPeers.length > 0
+                      ? `Scanning network · ${nearbyPeers.length} online device${nearbyPeers.length === 1 ? "" : "s"} found`
+                      : "Scanning same-network devices in background..."
+                    : "Visibility paused (Hidden)"}
+              </span>
+            </div>
+
+            {/* Center Self Hub */}
+            <div className="lan-radar-center">
+              <div className="lan-radar-self-avatar">
+                <DeviceIcon type={deviceType} size={24} />
+              </div>
+              <div className="lan-radar-self-name">{myPeer?.device_name || deviceName}</div>
+              <div className="lan-radar-self-sub">You ({user?.email})</div>
+            </div>
+
+            {/* Online Same-Network Devices Pop-up Nodes */}
+            {nearbyPeers.slice(0, RADAR_SLOTS.length).map((peer, idx) => {
+              const pos = RADAR_SLOTS[idx];
+              const isPopoverOpen = activePopupPeerId === peer.id;
+              return (
+                <div
+                  key={peer.id}
+                  className={`lan-radar-node ${isPopoverOpen ? "is-open" : ""}`}
+                  style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActivePopupPeerId(isPopoverOpen ? null : peer.id);
+                  }}
+                >
+                  <button type="button" className="lan-radar-node-btn" title={`Send file to ${peer.device_name}`}>
+                    <span className="lan-radar-node-avatar">
+                      <DeviceIcon type={peer.device_type} size={18} />
+                      <span className="lan-node-online-badge" />
+                    </span>
+                    <span className="lan-radar-node-label">{peer.device_name}</span>
+                    <span className="lan-radar-node-user">
+                      {peer.same_user ? "Your device" : peer.user_name || peer.user_email}
+                    </span>
+                  </button>
+
+                  {isPopoverOpen && (
+                    <div className="lan-node-popover" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                          setSelectedTargetPeer(peer);
+                          setActivePopupPeerId(null);
+                          localFileInputRef.current?.click();
+                        }}
+                      >
+                        <Upload size={13} />
+                        Any File
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => openVaultFilePicker(peer)}
+                      >
+                        <FolderLock size={13} />
+                        Vault
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Device Config & Pair Code Row */}
+          <div className="lan-top-grid" style={{ marginTop: 16 }}>
             <div className="doc-card lan-card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -938,7 +1049,7 @@ export default function LanSharePage() {
                   type="button"
                   className={`badge ${discoverable ? "badge-shared" : "badge-private"}`}
                   style={{ border: "none", cursor: "pointer" }}
-                  onClick={() => setDiscoverable((v) => !v)}
+                  onClick={handleToggleDiscoverable}
                   title="Toggle network visibility"
                 >
                   {discoverable ? (
@@ -991,7 +1102,7 @@ export default function LanSharePage() {
                 <div>
                   <div style={{ fontWeight: 700, color: "#0f172a" }}>Pair Another Device by Code</div>
                   <div style={{ fontSize: "0.78rem", color: "#64748b" }}>
-                    Optional: pair if your phone uses IPv6 or another subnet on the same network.
+                    Optional: connect if another device is on IPv6 or another subnet on the same network.
                   </div>
                 </div>
               </div>
@@ -1012,29 +1123,16 @@ export default function LanSharePage() {
             </div>
           </div>
 
-          {/* Nearby Devices List */}
-          <div style={{ marginTop: 18 }}>
-            <div className="drive-section-label">
-              <Wifi size={15} />
-              <span>Nearby Devices Connected to Your Network ({nearbyPeers.length})</span>
-            </div>
-
-            {loading ? (
-              <div className="fm-empty-box">Scanning your local network...</div>
-            ) : nearbyPeers.length === 0 ? (
-              <div className="fm-empty-box">
-                <Wifi size={36} color="#94a3b8" />
-                <div style={{ fontWeight: 700, fontSize: "1rem", marginTop: 10 }}>
-                  No other devices detected on this network yet
-                </div>
-                <div style={{ fontSize: "0.84rem", color: "#64748b", marginTop: 4, maxWidth: 460 }}>
-                  Open TrustVault &rarr; Profile &rarr; <strong>LAN Device Share</strong> on another phone, tablet, or laptop on the same Wi-Fi (or enter its 6-character device code above).
-                </div>
+          {/* Discovered Online Devices Cards */}
+          {nearbyPeers.length > 0 && (
+            <div style={{ marginTop: 18 }}>
+              <div className="drive-section-label">
+                <Wifi size={15} />
+                <span>Online Devices Ready on Same Network ({nearbyPeers.length})</span>
               </div>
-            ) : (
               <div className="doc-grid">
                 {nearbyPeers.map((peer) => (
-                  <div className="doc-card lan-peer-card" key={peer.id}>
+                  <div className="doc-card lan-peer-card" key={`card-${peer.id}`}>
                     <div className="doc-card-top">
                       <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
                         <div className="doc-folder-badge doc-folder-badge--green">
@@ -1048,8 +1146,8 @@ export default function LanSharePage() {
                           </div>
                         </div>
                       </div>
-                      <span className={`badge ${peer.linked ? "badge-shared" : "badge-private"}`}>
-                        {peer.linked ? "Paired" : "Same LAN"}
+                      <span className={`badge ${peer.linked ? "badge-shared" : "badge-view"}`}>
+                        {peer.linked ? "Paired · Online" : "Online · Same LAN"}
                       </span>
                     </div>
 
@@ -1077,8 +1175,8 @@ export default function LanSharePage() {
                   </div>
                 ))}
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Recent LAN Transfers Log */}
           {transferHistory.length > 0 && (
@@ -1104,7 +1202,7 @@ export default function LanSharePage() {
                         <span className="badge badge-shared">{item.direction}</span>
                       </td>
                       <td style={{ fontWeight: 600 }}>{item.filename}</td>
-                      <td style={{ color: "#64748b" }}>{formatBytes(item.sizeBytes)}</td>
+                      <td style={{ color: "#64748b" }}>{formatTransferBytes(item.sizeBytes)}</td>
                       <td style={{ color: "#64748b" }}>{item.peerLabel}</td>
                       <td style={{ color: "#64748b" }}>{item.timestamp}</td>
                     </tr>
@@ -1146,7 +1244,7 @@ export default function LanSharePage() {
                             {doc.title}
                           </div>
                           <div style={{ fontSize: "0.75rem", color: "#64748b" }}>
-                            {doc.original_filename} &bull; {formatBytes(doc.size_bytes)}
+                            {doc.original_filename} &bull; {formatTransferBytes(doc.size_bytes)}
                           </div>
                         </div>
                       </div>

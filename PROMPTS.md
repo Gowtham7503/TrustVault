@@ -561,6 +561,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. **Same-Network LAN Device Discovery & Signaling Backend (`models.py`, `lan.py`, `db_migrate.py`, `__init__.py`, `test_lan.py`)**: Added `LanPeer`, `LanLink`, and `LanSignal` models in [models.py](backend/app/models.py) plus `lan_bp` (`/api/lan/peers/heartbeat`, `/api/lan/peers/<id>/offline`, `/api/lan/pair`, `/api/lan/signals`) in [lan.py](backend/app/routes/lan.py). Devices sharing the same hashed network prefix (`/24` private IPv4, `/64` IPv6, exact router NAT IPv4, or `loopback`) discover each other automatically without exposing raw IP addresses, with optional 6-character Pair Code linking across dual-stack subnets and isolated signaling checks tested in [test_lan.py](backend/tests/test_lan.py).
   2. **Peer-to-Peer WebRTC LAN Share UI & Profile Navigation (`LanSharePage.jsx`, `AppShell.jsx`, `App.jsx`, `client.js`, `app.css`)**: Added **LAN Device Share** (`/lan`) directly in the profile overlay navigation inside [AppShell.jsx](frontend/src/components/AppShell.jsx). Built [LanSharePage.jsx](frontend/src/pages/LanSharePage.jsx) supporting device naming, visibility toggle, 6-character pair code linking, sending any local file or locally decrypted Vault file directly over WebRTC `RTCDataChannel` (`64 KB` chunks with live progress bar), accept/decline prompts, and optional E2EE re-encryption & save directly into the receiver's Vault.
 
+### Prompt 80
+> *"do a thing create an interface like something is scanning in the background and all devices which are online in app also in same network popups.."*
+
+- **What we built**:
+  1. **Animated Background Radar Scanner & Pop-in Device Nodes (`LanSharePage.jsx`, `app.css`)**: Added `.lan-radar-stage` with concentric pulsing sonar rings, a rotating conic-gradient radar sweep, a centered **This Device** hub, and spring-animated online peer popups (`.lan-radar-node` with quick **Any File** / **Vault** send popover on click) plus arrival notices when new same-network devices come online.
+  2. **App-Wide Online Device Presence & Floating Incoming Transfer Popup (`lanDevice.js`, `AppShell.jsx`)**: Extracted shared device/session presence helpers into [lanDevice.js](frontend/src/utils/lanDevice.js) and wired background LAN heartbeat + incoming signal polling into [AppShell.jsx](frontend/src/components/AppShell.jsx) across all authenticated routes (`/vault`, `/shared`, `/audit`), so every logged-in device on the same network stays discoverable automatically, displays a live `online` badge inside Profile -> **LAN Device Share**, and pops up a floating `.lan-floating-popup` banner when another LAN device offers a file.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
