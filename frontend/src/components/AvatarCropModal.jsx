@@ -14,6 +14,22 @@ export default function AvatarCropModal({
   onConfirm,
 }) {
   const [imgMeta, setImgMeta] = useState(null); // { width, height }
+
+  const sanitizeImageUrl = useCallback((value) => {
+    if (typeof value !== "string" || !value) return "";
+    try {
+      const parsed = new URL(value, window.location.origin);
+      // For this flow we only expect local object URLs.
+      if (parsed.protocol === "blob:") return value;
+      // Optional safe fallback for inline images if ever needed.
+      if (value.startsWith("data:image/")) return value;
+      return "";
+    } catch {
+      return "";
+    }
+  }, []);
+
+  const safeImageUrl = sanitizeImageUrl(imageUrl);
   const [loadError, setLoadError] = useState("");
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0); // 0, 90, 180, 270
@@ -227,7 +243,7 @@ export default function AvatarCropModal({
           >
             <img
               ref={imgRef}
-              src={imageUrl}
+              src={safeImageUrl}
               alt="Crop preview"
               draggable={false}
               onLoad={(e) => {
