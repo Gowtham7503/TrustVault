@@ -632,6 +632,19 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Compact Landing Footer (`landing.css`)**: Reduced `.landing-footer` padding (`36px 24px 20px` desktop, `28px 18px 16px` mobile), `.footer-grid` gap and bottom padding, `.footer-col-title` margin, `.footer-links` spacing/font-size, and switched the mobile `<= 960px` `.footer-grid` layout to a compact 2-column grid instead of 5 stacked rows.
 
+
+### Prompt 91
+> *"ok listen codex what prompt i have given here you have to update it to the PROMPTS.md already 90 prompts are inserted you have to start from 91. and directly push everything to git."*
+
+- **What we built**:
+  - **Further Compact Landing Footer (`landing.css`)**: Reduced the landing footer's vertical footprint further by tightening desktop and mobile outer padding, the footer grid's column gap and bottom padding, and the bottom row's top padding.
+
+### Prompt 92
+> *"back before i have uploaded a profile picture to my profile and now it's gone check out whats happened and add prompts to part 1 not part 2."*
+
+- **What we built**:
+  - **Profile Picture Loss Investigation (`storage_service.py`, `render.yaml`)**: Traced the avatar upload/read flow. The backend falls back to local `uploads/avatars` storage when Supabase Storage credentials are missing or unrecognized; on Render, files in the default filesystem are lost on redeploys and restarts. The database may retain the avatar filename after the image file disappears. Live deployment configuration and logs are not available in this workspace, so the precise triggering event could not be verified.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
@@ -660,9 +673,3 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 ### Entry 6 — Stored XSS via Inline Preview of `.html` / `.svg` Uploads
 - **Problem**: Serving `.html` or `.svg` uploads inline with their original MIME type executes embedded scripts in the app origin.
 - **Fix**: Added `is_safe_inline_mime()` in `backend/app/services/storage_service.py` to downgrade HTML/XHTML/SVG previews to `text/plain; charset=utf-8` with `Content-Security-Policy: default-src 'none'; sandbox`. Verified in `test_g1_stored_xss_neutralized_on_inline_view`.
-
-### Prompt 91
-> *"ok listen codex what prompt i have given here you have to update it to the PROMPTS.md already 90 prompts are inserted you have to start from 91. and directly push everything to git."*
-
-- **What we built**:
-  - **Further Compact Landing Footer (`landing.css`)**: Reduced the landing footer's vertical footprint further by tightening desktop and mobile outer padding, the footer grid's column gap and bottom padding, and the bottom row's top padding.
