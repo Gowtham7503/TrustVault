@@ -651,6 +651,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Mobile Vault Navigation and File Cards (`AppShell.jsx`, `VaultPage.jsx`, `app.css`)**: Added a mobile menu button that opens the Vault navigation as a dismissible side drawer; use a compact one-column file-card view by default on phones, with tighter spacing and touch-friendly controls.
 
+### Prompt 94
+> *"i dont need that my vault bottom of the existing files and when i activate navigation bar it show overlay the top navigation bar. but now the top one is overalaying the side one."*
+
+- **What we built**:
+  - **Fix Mobile Navigation Drawer Layering (`AppShell.jsx`, `app.css`)**: Raised the open drawer above the top bar and backdrop, and added a close control inside the drawer.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

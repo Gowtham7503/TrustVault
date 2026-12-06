@@ -763,6 +763,15 @@ export default function AppShell({
             }
           }}
         >
+          <button
+            type="button"
+            className="drive-mobile-nav-close"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close navigation"
+          >
+            <X size={18} />
+            <span>Close navigation</span>
+          </button>
           <div className="drive-new-wrap" ref={newMenuRef}>
             <button
               type="button"
