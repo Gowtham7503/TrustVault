@@ -50,16 +50,16 @@ function DeviceIcon({ type, size = 20 }) {
   return <Laptop size={size} />;
 }
 
-// Radial placement angles so up to 8 online devices pop up nicely around the center radar hub
+// Non-overlapping coordinates inside the centered 560x420 .lan-radar-orbit box
 const RADAR_SLOTS = [
-  { x: 20, y: 24 },
-  { x: 80, y: 24 },
-  { x: 16, y: 72 },
-  { x: 84, y: 72 },
-  { x: 50, y: 14 },
-  { x: 50, y: 86 },
-  { x: 12, y: 48 },
-  { x: 88, y: 48 },
+  { x: 20, y: 22 },
+  { x: 80, y: 22 },
+  { x: 20, y: 78 },
+  { x: 80, y: 78 },
+  { x: 10, y: 50 },
+  { x: 90, y: 50 },
+  { x: 50, y: 12 },
+  { x: 50, y: 88 },
 ];
 
 export default function LanSharePage() {
@@ -948,14 +948,6 @@ export default function LanSharePage() {
 
           {/* Live Animated Background Scanning Radar */}
           <div className="lan-radar-stage" aria-label="Live LAN network scanner">
-            <div className="lan-radar-rings" aria-hidden="true">
-              <div className="lan-radar-ring lan-radar-ring--1" />
-              <div className="lan-radar-ring lan-radar-ring--2" />
-              <div className="lan-radar-ring lan-radar-ring--3" />
-              <div className="lan-radar-pulse" />
-              {discoverable && <div className="lan-radar-sweep" />}
-            </div>
-
             <div className="lan-radar-status-pill">
               <span className={`lan-live-dot ${discoverable ? "online" : "offline"}`} />
               <span>
@@ -969,67 +961,77 @@ export default function LanSharePage() {
               </span>
             </div>
 
-            {/* Center Self Hub */}
-            <div className="lan-radar-center">
-              <div className="lan-radar-self-avatar">
-                <DeviceIcon type={deviceType} size={24} />
+            <div className="lan-radar-orbit">
+              <div className="lan-radar-rings" aria-hidden="true">
+                <div className="lan-radar-ring lan-radar-ring--1" />
+                <div className="lan-radar-ring lan-radar-ring--2" />
+                <div className="lan-radar-ring lan-radar-ring--3" />
+                <div className="lan-radar-pulse" />
+                {discoverable && <div className="lan-radar-sweep" />}
               </div>
-              <div className="lan-radar-self-name">{myPeer?.device_name || deviceName}</div>
-              <div className="lan-radar-self-sub">You ({user?.email})</div>
-            </div>
 
-            {/* Online Same-Network Devices Pop-up Nodes */}
-            {nearbyPeers.slice(0, RADAR_SLOTS.length).map((peer, idx) => {
-              const pos = RADAR_SLOTS[idx];
-              const isPopoverOpen = activePopupPeerId === peer.id;
-              return (
-                <div
-                  key={peer.id}
-                  className={`lan-radar-node ${isPopoverOpen ? "is-open" : ""}`}
-                  style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActivePopupPeerId(isPopoverOpen ? null : peer.id);
-                  }}
-                >
-                  <button type="button" className="lan-radar-node-btn" title={`Send file to ${peer.device_name}`}>
-                    <span className="lan-radar-node-avatar">
-                      <DeviceIcon type={peer.device_type} size={18} />
-                      <span className="lan-node-online-badge" />
-                    </span>
-                    <span className="lan-radar-node-label">{peer.device_name}</span>
-                    <span className="lan-radar-node-user">
-                      {peer.same_user ? "Your device" : peer.user_name || peer.user_email}
-                    </span>
-                  </button>
-
-                  {isPopoverOpen && (
-                    <div className="lan-node-popover" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => {
-                          setSelectedTargetPeer(peer);
-                          setActivePopupPeerId(null);
-                          localFileInputRef.current?.click();
-                        }}
-                      >
-                        <Upload size={13} />
-                        Any File
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => openVaultFilePicker(peer)}
-                      >
-                        <FolderLock size={13} />
-                        Vault
-                      </button>
-                    </div>
-                  )}
+              {/* Center Self Hub */}
+              <div className="lan-radar-center">
+                <div className="lan-radar-self-avatar">
+                  <DeviceIcon type={deviceType} size={24} />
                 </div>
-              );
-            })}
+                <div className="lan-radar-self-name">{myPeer?.device_name || deviceName}</div>
+                <div className="lan-radar-self-sub">You ({user?.email})</div>
+              </div>
+
+              {/* Online Same-Network Devices Pop-up Nodes */}
+              {nearbyPeers.slice(0, RADAR_SLOTS.length).map((peer, idx) => {
+                const pos = RADAR_SLOTS[idx];
+                const isPopoverOpen = activePopupPeerId === peer.id;
+                return (
+                  <div
+                    key={peer.id}
+                    className={`lan-radar-node ${isPopoverOpen ? "is-open" : ""}`}
+                    style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActivePopupPeerId(isPopoverOpen ? null : peer.id);
+                    }}
+                  >
+                    <button type="button" className="lan-radar-node-btn" title={`Send file to ${peer.device_name}`}>
+                      <span className="lan-radar-node-avatar">
+                        <DeviceIcon type={peer.device_type} size={18} />
+                        <span className="lan-node-online-badge" />
+                      </span>
+                      <span className="lan-radar-node-label">{peer.device_name}</span>
+                      <span className="lan-radar-node-user">
+                        {peer.same_user ? "Your device" : peer.user_name || peer.user_email}
+                      </span>
+                    </button>
+
+                    {isPopoverOpen && (
+                      <div className="lan-node-popover" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => {
+                            setSelectedTargetPeer(peer);
+                            setActivePopupPeerId(null);
+                            localFileInputRef.current?.click();
+                          }}
+                        >
+                          <Upload size={13} />
+                          Any File
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => openVaultFilePicker(peer)}
+                        >
+                          <FolderLock size={13} />
+                          Vault
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Device Config & Pair Code Row */}
@@ -1122,61 +1124,6 @@ export default function LanSharePage() {
               </form>
             </div>
           </div>
-
-          {/* Discovered Online Devices Cards */}
-          {nearbyPeers.length > 0 && (
-            <div style={{ marginTop: 18 }}>
-              <div className="drive-section-label">
-                <Wifi size={15} />
-                <span>Online Devices Ready on Same Network ({nearbyPeers.length})</span>
-              </div>
-              <div className="doc-grid">
-                {nearbyPeers.map((peer) => (
-                  <div className="doc-card lan-peer-card" key={`card-${peer.id}`}>
-                    <div className="doc-card-top">
-                      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                        <div className="doc-folder-badge doc-folder-badge--green">
-                          <DeviceIcon type={peer.device_type} size={20} />
-                        </div>
-                        <div>
-                          <h3 className="doc-title">{peer.device_name}</h3>
-                          <div className="doc-meta">
-                            <span>{peer.user_name || peer.user_email}</span>
-                            {peer.same_user && <span>&bull; Your device</span>}
-                          </div>
-                        </div>
-                      </div>
-                      <span className={`badge ${peer.linked ? "badge-shared" : "badge-view"}`}>
-                        {peer.linked ? "Paired · Online" : "Online · Same LAN"}
-                      </span>
-                    </div>
-
-                    <div className="lan-peer-actions">
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => {
-                          setSelectedTargetPeer(peer);
-                          localFileInputRef.current?.click();
-                        }}
-                      >
-                        <Upload size={14} />
-                        Send Any File
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => openVaultFilePicker(peer)}
-                      >
-                        <FolderLock size={14} />
-                        From Vault
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
 
           {/* Recent LAN Transfers Log */}
           {transferHistory.length > 0 && (

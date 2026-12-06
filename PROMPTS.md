@@ -568,6 +568,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. **Animated Background Radar Scanner & Pop-in Device Nodes (`LanSharePage.jsx`, `app.css`)**: Added `.lan-radar-stage` with concentric pulsing sonar rings, a rotating conic-gradient radar sweep, a centered **This Device** hub, and spring-animated online peer popups (`.lan-radar-node` with quick **Any File** / **Vault** send popover on click) plus arrival notices when new same-network devices come online.
   2. **App-Wide Online Device Presence & Floating Incoming Transfer Popup (`lanDevice.js`, `AppShell.jsx`)**: Extracted shared device/session presence helpers into [lanDevice.js](frontend/src/utils/lanDevice.js) and wired background LAN heartbeat + incoming signal polling into [AppShell.jsx](frontend/src/components/AppShell.jsx) across all authenticated routes (`/vault`, `/shared`, `/audit`), so every logged-in device on the same network stays discoverable automatically, displays a live `online` badge inside Profile -> **LAN Device Share**, and pops up a floating `.lan-floating-popup` banner when another LAN device offers a file.
 
+### Prompt 81
+> *"only keep the scanner remove the down lan devices available section and make that devices near to the radar they are overlaying other texts."*
+
+- **What we built**:
+  - **Scanner-Only Device UI & Non-Overlapping Radar Orbit (`LanSharePage.jsx`, `app.css`)**: Removed the redundant **Online Devices Ready on Same Network** card grid below the radar so devices appear solely on the live scanner interface. Wrapped the radar rings, self hub, and peer popup nodes inside a dedicated centered `.lan-radar-orbit` (`max-width: 560px; height: 410px`), moved `.lan-radar-status-pill` above the orbit so it never collides with top nodes, constrained center device/email label widths, and placed peer slots tightly along the outer radar rings without overlapping center or status text.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

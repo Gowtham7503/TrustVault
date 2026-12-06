@@ -2416,15 +2416,24 @@
 /* Live Animated Background Radar Stage */
 .lan-radar-stage {
   position: relative;
-  min-height: 310px;
   border-radius: 20px;
   background: radial-gradient(circle at center, #eef2ff 0%, #f8fafc 60%, #f1f5f9 100%);
   border: 1px solid #dbeafe;
-  overflow: hidden;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 20px 20px;
+}
+
+.lan-radar-orbit {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  height: 410px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
 }
 
 .lan-radar-rings {
@@ -2500,14 +2509,12 @@
 }
 
 .lan-radar-status-pill {
-  position: absolute;
-  top: 12px;
-  left: 14px;
+  align-self: flex-start;
   z-index: 4;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.92);
   border: 1px solid #dbeafe;
   border-radius: 999px;
   padding: 5px 12px;
@@ -2515,6 +2522,7 @@
   font-weight: 600;
   color: var(--ink-700);
   backdrop-filter: blur(6px);
+  margin-bottom: 4px;
 }
 
 .lan-live-dot {
@@ -2559,11 +2567,19 @@
   font-weight: 700;
   font-size: 0.88rem;
   color: #0f172a;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lan-radar-self-sub {
   font-size: 0.72rem;
   color: #64748b;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @keyframes lanNodePop {
@@ -2682,11 +2698,12 @@
 }
 
 @media (max-width: 680px) {
-  .lan-radar-stage {
+  .lan-radar-orbit {
+    height: auto;
     min-height: 240px;
     flex-direction: column;
-    gap: 14px;
-    padding-top: 46px;
+    gap: 12px;
+    padding: 18px 0 8px;
   }
 
   .lan-radar-node {
