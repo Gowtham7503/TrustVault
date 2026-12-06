@@ -421,6 +421,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 62
+> *"remove the revokes of the send by email also."*
+
+- **What we built**:
+  1. **Active-Only Email Share List & Collapsible History**: Updated [ShareModal.jsx](frontend/src/components/ShareModal.jsx) to separate `shares` into active (`is_active`) and inactive/revoked (`!is_active`) lists, keeping only active email shares visible by default and moving revoked, expired, or view-limit-reached email shares under a collapsible `Past Email Shares` toggle.
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`

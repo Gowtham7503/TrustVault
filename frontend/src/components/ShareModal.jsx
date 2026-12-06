@@ -31,6 +31,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
   const [submitting, setSubmitting] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [verifiedRecipient, setVerifiedRecipient] = useState(null);
+  const [showPastShares, setShowPastShares] = useState(false);
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -563,73 +564,106 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
               )}
             </form>
 
-            {shares.map((s) => (
-              <div className="share-row" key={s.id}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>
-                    {s.shared_with_name} ({s.shared_with_email})
+            {(() => {
+              const activeShares = shares.filter((s) => s.is_active);
+              const inactiveShares = shares.filter((s) => !s.is_active);
+              const renderShareRow = (s) => (
+                <div className="share-row" key={s.id}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>
+                      {s.shared_with_name} ({s.shared_with_email})
+                    </div>
+                    <div style={{ fontSize: "0.76rem", color: "#64748b", marginTop: 3, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      {s.is_active ? (
+                        <span className={`badge ${s.permission === "download" ? "badge-download" : "badge-view"}`}>
+                          {s.permission === "download" ? "Can Download" : "View Only"}
+                        </span>
+                      ) : (
+                        <span className="badge badge-revoked">
+                          <ShieldAlert size={12} />
+                          {s.revoked_at
+                            ? `Revoked ${new Date(s.revoked_at).toLocaleString()}`
+                            : s.is_expired
+                              ? "Expired"
+                              : s.is_view_limit_reached
+                                ? "View limit reached"
+                                : "Inactive"}
+                        </span>
+                      )}
+                      {s.expires_at && (
+                        <span>
+                          {s.is_expired ? "Expired" : "Expires"} {new Date(s.expires_at).toLocaleString()}
+                        </span>
+                      )}
+                      {s.max_views !== null && s.max_views !== undefined ? (
+                        <span>{s.view_count ?? 0}/{s.max_views} views</span>
+                      ) : (
+                        <span>{s.view_count ?? 0} views</span>
+                      )}
+                    </div>
                   </div>
-                  <div style={{ fontSize: "0.76rem", color: "#64748b", marginTop: 3, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    {s.is_active ? (
-                      <span className={`badge ${s.permission === "download" ? "badge-download" : "badge-view"}`}>
-                        {s.permission === "download" ? "Can Download" : "View Only"}
-                      </span>
-                    ) : (
-                      <span className="badge badge-revoked">
-                        <ShieldAlert size={12} />
-                        {s.revoked_at
-                          ? `Revoked ${new Date(s.revoked_at).toLocaleString()}`
-                          : s.is_expired
-                            ? "Expired"
-                            : s.is_view_limit_reached
-                              ? "View limit reached"
-                              : "Inactive"}
-                      </span>
-                    )}
-                    {s.expires_at && (
-                      <span>
-                        {s.is_expired ? "Expired" : "Expires"} {new Date(s.expires_at).toLocaleString()}
-                      </span>
-                    )}
-                    {s.max_views !== null && s.max_views !== undefined ? (
-                      <span>{s.view_count ?? 0}/{s.max_views} views</span>
-                    ) : (
-                      <span>{s.view_count ?? 0} views</span>
-                    )}
-                  </div>
-                </div>
 
-                {s.is_active && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <select
-                      className="form-select"
-                      style={{ width: 122, padding: "6px 10px", fontSize: "0.78rem" }}
-                      value={s.permission}
-                      onChange={(e) => handleChangePerm(s.shared_with_email, e.target.value)}
-                    >
-                      <option value="view">View Only</option>
-                      <option value="download">Download</option>
-                    </select>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => copyText(s.id, `${window.location.origin}/shared/${s.share_token}`)}
-                      title="Copy authenticated share link"
-                    >
-                      {copiedId === s.id ? <Check size={13} /> : <Copy size={13} />}
-                      {copiedId === s.id ? "Copied" : "Link"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      onClick={() => handleRevoke(s.id)}
-                    >
-                      Revoke Now
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                  {s.is_active && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <select
+                        className="form-select"
+                        style={{ width: 122, padding: "6px 10px", fontSize: "0.78rem" }}
+                        value={s.permission}
+                        onChange={(e) => handleChangePerm(s.shared_with_email, e.target.value)}
+                      >
+                        <option value="view">View Only</option>
+                        <option value="download">Download</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => copyText(s.id, `${window.location.origin}/shared/${s.share_token}`)}
+                        title="Copy authenticated share link"
+                      >
+                        {copiedId === s.id ? <Check size={13} /> : <Copy size={13} />}
+                        {copiedId === s.id ? "Copied" : "Link"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => handleRevoke(s.id)}
+                      >
+                        Revoke Now
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+
+              return (
+                <>
+                  {activeShares.length === 0 && inactiveShares.length > 0 && (
+                    <div style={{ fontSize: "0.82rem", color: "#64748b", padding: "4px 0 8px" }}>
+                      No active email shares right now.
+                    </div>
+                  )}
+                  {activeShares.map(renderShareRow)}
+                  {inactiveShares.length > 0 && (
+                    <div style={{ marginTop: 10 }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setShowPastShares((v) => !v)}
+                      >
+                        {showPastShares
+                          ? `Hide Past Email Shares (${inactiveShares.length})`
+                          : `Past Email Shares (${inactiveShares.length} revoked / inactive)`}
+                      </button>
+                      {showPastShares && (
+                        <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
+                          {inactiveShares.map(renderShareRow)}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </div>
       </div>
