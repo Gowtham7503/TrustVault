@@ -2586,6 +2586,10 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.avatar-crop-heading {
+  min-width: 0;
+}
+
 /* File Properties Modal */
 .props-list {
   display: flex;
@@ -2882,6 +2886,20 @@
 
   .avatar-crop-actions-footer {
     padding: 14px 16px;
+  }
+
+  .avatar-crop-header {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+
+  .avatar-crop-header .modal-actions-wrap {
+    margin-left: auto;
+  }
+
+  .avatar-crop-heading .modal-title {
+    font-size: 1rem;
+    line-height: 1.2;
   }
 
   .viewer-lightbox-topbar {

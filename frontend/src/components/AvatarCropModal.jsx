@@ -209,8 +209,8 @@ export default function AvatarCropModal({
         style={{ maxWidth: 440 }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="modal-header">
-          <div>
+        <div className="modal-header avatar-crop-header">
+          <div className="avatar-crop-heading">
             <h2 className="modal-title">Edit &amp; Crop Profile Photo</h2>
             <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 2 }}>
               Drag to reposition, scroll or slide to zoom, and rotate before saving.

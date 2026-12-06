@@ -719,6 +719,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Crop Overlay Footer Actions (`AvatarCropModal.jsx`, `app.css`)**: Removed the action menu from the Edit & Crop overlay, kept the ? close control, and moved zoom, rotate, reset, and save actions to a bottom row.
 
+
+### Prompt 105
+> *"in mobile version, the cross is going down. make it stick to the top right corner."*
+
+- **What we built**:
+  - **Crop Overlay Mobile Header (AvatarCropModal.jsx, app.css)**: Kept the crop dialog header on one row on mobile and aligned its ? close control to the top right so it does not wrap below the title.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
