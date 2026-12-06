@@ -11,6 +11,7 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  Menu,
   MonitorSmartphone,
   Plus,
   Search,
@@ -54,6 +55,7 @@ export default function AppShell({
   const navigate = useNavigate();
 
   const [profileOpen, setProfileOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [localSearch, setLocalSearch] = useState(searchValue);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -378,6 +380,16 @@ export default function AppShell({
       {/* TOP BAR: Logo (Left) | Centered Search (Middle) | Profile Avatar + Overlay (Right) */}
       <header className="drive-topbar">
         <div className="drive-topbar-left">
+          <button
+            type="button"
+            className="drive-mobile-nav-toggle"
+            onClick={() => setMobileNavOpen((open) => !open)}
+            aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={mobileNavOpen}
+            aria-controls="drive-sidebar"
+          >
+            {mobileNavOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
           <Link to="/vault" className="brand-mark">
             <span className="brand-icon-circle brand-icon-circle--dark">
               <Cloud size={18} />
@@ -731,9 +743,26 @@ export default function AppShell({
         </div>
       </header>
 
+      {mobileNavOpen && (
+        <button
+          type="button"
+          className="drive-mobile-nav-backdrop"
+          onClick={() => setMobileNavOpen(false)}
+          aria-label="Close navigation"
+        />
+      )}
+
       {/* DRIVE SKELETON BODY: Left Rail + Main White Rounded Surface */}
       <div className="drive-body">
-        <aside className="drive-sidebar">
+        <aside
+          id="drive-sidebar"
+          className={`drive-sidebar ${mobileNavOpen ? "is-mobile-open" : ""}`}
+          onClick={(event) => {
+            if (event.target.closest("a, .fm-tree-btn, .fm-ctx-item")) {
+              setMobileNavOpen(false);
+            }
+          }}
+        >
           <div className="drive-new-wrap" ref={newMenuRef}>
             <button
               type="button"

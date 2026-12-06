@@ -184,7 +184,11 @@ export default function VaultPage({ trashMode = false }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [viewMode, setViewMode] = useState("list"); // 'list' or 'grid'
+  const [viewMode, setViewMode] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 680px)").matches
+      ? "grid"
+      : "list"
+  ); // 'list' or 'grid'
   const [dragging, setDragging] = useState(false);
 
   // Drive-style single-tap highlight state: { type: 'folder' | 'file' | 'shortcut', item }
@@ -892,7 +896,7 @@ export default function VaultPage({ trashMode = false }) {
       sidebarStats={stats}
     >
       <div
-        className={`drive-vault-pane ${dragging ? "fm-dragging" : ""}`}
+        className={`drive-vault-pane ${trashMode ? "drive-vault-pane--trash" : ""} ${dragging ? "fm-dragging" : ""}`}
         onClick={() => setSelectedItem(null)}
         onDragOver={(e) => {
           e.preventDefault();
@@ -1033,7 +1037,7 @@ export default function VaultPage({ trashMode = false }) {
                 </div>
               </div>
             ) : (
-              <table className="drive-table">
+              <table className="drive-table drive-table--trash">
                 <thead>
                   <tr>
                     <th>Name</th>

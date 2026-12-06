@@ -645,6 +645,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Profile Picture Loss Investigation (`storage_service.py`, `render.yaml`)**: Traced the avatar upload/read flow. The backend falls back to local `uploads/avatars` storage when Supabase Storage credentials are missing or unrecognized; on Render, files in the default filesystem are lost on redeploys and restarts. The database may retain the avatar filename after the image file disappears. Live deployment configuration and logs are not available in this workspace, so the precise triggering event could not be verified.
 
+### Prompt 93
+> *"change the vault interface responsive for mobile. keep a button onclick it should show the left navigation bar. also the files it is not that good showing like that change it suitable"*
+
+- **What we built**:
+  - **Mobile Vault Navigation and File Cards (`AppShell.jsx`, `VaultPage.jsx`, `app.css`)**: Added a mobile menu button that opens the Vault navigation as a dismissible side drawer; use a compact one-column file-card view by default on phones, with tighter spacing and touch-friendly controls.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

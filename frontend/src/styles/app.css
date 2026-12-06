@@ -549,6 +549,24 @@
 .drive-topbar-left {
   display: flex;
   align-items: center;
+  gap: 10px;
+}
+
+.drive-mobile-nav-toggle {
+  display: none;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--ink-800);
+  cursor: pointer;
+}
+
+.drive-mobile-nav-backdrop {
+  display: none;
 }
 
 .drive-body {
@@ -2488,6 +2506,26 @@
 /* Mobile Layout Adjustments */
 @media (max-width: 680px) {
   .drive-topbar {
+    position: relative;
+    z-index: 92;
+    background: #f3f5fc;
+  }
+
+  .drive-mobile-nav-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
+
+  .drive-mobile-nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    border: 0;
+    background: rgba(15, 23, 42, 0.42);
+  }
+
+  .drive-topbar {
     grid-template-columns: 1fr auto;
     padding: 10px 14px;
     gap: 10px;
@@ -2499,12 +2537,122 @@
   }
 
   .drive-body {
+    display: block;
     padding: 0 10px 12px;
     gap: 10px;
   }
 
   .drive-sidebar {
-    overflow: visible;
+    position: fixed;
+    z-index: 91;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(320px, 86vw);
+    padding: 76px 16px 18px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: #f3f5fc;
+    border-right: 1px solid var(--border-subtle);
+    box-shadow: 16px 0 40px rgba(15, 23, 42, 0.16);
+    transform: translateX(-105%);
+    transition: transform 0.22s ease;
+    overscroll-behavior: contain;
+  }
+
+  .drive-sidebar.is-mobile-open {
+    transform: translateX(0);
+  }
+
+  .drive-sidebar .drive-nav {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+
+  .drive-sidebar .drive-nav-item {
+    padding: 10px 14px;
+    font-size: 0.88rem;
+  }
+
+  .drive-sidebar .drive-tree-container {
+    width: 100%;
+  }
+
+  .drive-sidebar .drive-storage-box {
+    margin-top: 18px;
+  }
+
+  .drive-main-card {
+    min-height: calc(100vh - 130px);
+    padding: 12px;
+    border-radius: 16px;
+  }
+
+  .drive-scroll-area {
+    overflow-x: hidden;
+  }
+
+  .doc-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .doc-card {
+    padding: 14px;
+    border-radius: 14px;
+    gap: 10px;
+  }
+
+  .doc-card-top {
+    gap: 8px;
+  }
+
+  .doc-title {
+    font-size: 0.94rem;
+  }
+
+  .doc-meta {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .doc-card .badge {
+    max-width: 118px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .drive-view-btn {
+    padding: 7px 10px;
+  }
+
+  .drive-clipboard-pill {
+    width: 100%;
+    justify-content: flex-start;
+    border-radius: 12px;
+    flex-wrap: wrap;
+  }
+
+  .drive-clipboard-pill > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .drive-clipboard-pill .drive-sel-close {
+    margin-left: auto;
+  }
+
+  .drive-table--trash {
+    min-width: 620px;
+  }
+
+  .drive-vault-pane--trash .drive-scroll-area {
+    overflow-x: auto;
+  }
+
+  .drive-sidebar {
     padding-right: 0;
   }
 
