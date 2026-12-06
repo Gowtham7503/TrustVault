@@ -682,3 +682,80 @@ export async function downloadSecureDocument({
     setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
   }
 }
+
+/**
+ * Fallback client-side copy helper: downloads (and decrypts if E2EE) an owned file,
+ * then builds a fresh FormData payload (with a new E2EE DEK if encrypted) for POST /api/documents.
+ */
+export async function cloneDocumentIntoFormData({
+  doc,
+  downloadUrl,
+  targetFolderId = null,
+  privateKey,
+  userPublicKey,
+}) {
+  const res = await fetch(downloadUrl, {
+    credentials: "include",
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const payload = await res.json().catch(() => ({}));
+    const err = new Error(payload.error || `Copy failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+
+  let plainBlob;
+  if (doc.is_e2ee) {
+    const cipherBuffer = await res.arrayBuffer();
+    const dekBytes = await unwrapDocumentDek(doc, {
+      privateKey,
+      userPublicKey,
+    });
+    try {
+      const plainBuffer = await decryptFileBytes(
+        cipherBuffer,
+        doc.encryption_iv,
+        dekBytes,
+        doc.plaintext_sha256 || ""
+      );
+      plainBlob = new Blob([plainBuffer], {
+        type: doc.mime_type || "application/octet-stream",
+      });
+    } finally {
+      dekBytes.fill(0);
+    }
+  } else {
+    plainBlob = await res.blob();
+  }
+
+  const filename = doc.original_filename || doc.title || "document";
+  const sameFolder = (doc.folder_id || null) === (targetFolderId || null);
+  const copyTitle = (sameFolder ? `Copy of ${doc.title}` : doc.title).slice(0, 255);
+  const formData = new FormData();
+
+  if (doc.is_e2ee) {
+    const plainFile = new File([plainBlob], filename, {
+      type: doc.mime_type || "application/octet-stream",
+    });
+    const { encryptedBlob, ivB64, ownerWrappedDek, plaintextSha256 } =
+      await encryptFileWithUniqueDek(plainFile, userPublicKey, privateKey);
+    formData.append("file", encryptedBlob, "encrypted.bin");
+    formData.append("original_filename", filename);
+    formData.append("mime_type", doc.mime_type || "application/octet-stream");
+    formData.append("is_e2ee", "true");
+    formData.append("encryption_iv", ivB64);
+    formData.append("owner_wrapped_dek", ownerWrappedDek);
+    formData.append("plaintext_sha256", plaintextSha256);
+  } else {
+    formData.append("file", plainBlob, filename);
+    formData.append("original_filename", filename);
+    formData.append("mime_type", doc.mime_type || "application/octet-stream");
+  }
+
+  formData.append("title", copyTitle);
+  if (targetFolderId) {
+    formData.append("folder_id", targetFolderId);
+  }
+  return formData;
+}

@@ -542,6 +542,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. **Single-Tap Highlight & Double-Tap Open (`VaultPage.jsx`, `app.css`)**: Removed the contextual selection bar (`drive-selection-bar`, `"1 selected"`) triggered on single click so single-tapping a file, folder, shortcut, or sidebar document strictly highlights the item without opening selection mode UI, while double-clicking opens files in `DocumentViewerModal` and navigates into folders cleanly. Added `user-select: none` on list rows and grid cards so double-tapping never leaves accidental text selection highlights.
   2. **Keyboard Clipboard Shortcuts (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Esc`) & File Copy Endpoint (`documents.py`, `client.js`)**: Added `POST /api/documents/<doc_id>/copy` using `duplicate_stored_file` (preserving E2EE keys/metadata, enforcing storage quotas, and recording `UPLOAD` audit logs) plus `api.copyDocument`. Wired `Ctrl+C` (copy), `Ctrl+X` (cut with dimmed `.fm-item--cut` state), `Ctrl+V` (paste copy or move cut file into the current folder), and `Escape` in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) (with modal/input focus guards and a compact clipboard status pill), plus Copy/Cut actions in the file context menu and `test_copy_and_move_document_across_folders` in [test_folders.py](backend/tests/test_folders.py).
 
+### Prompt 77
+> *"Response to preflight request doesn't pass access control check: It does not have HTTP ok status ... check this pasting is not working"*
+
+- **What we built**:
+  - **Resilient Paste Fallback & CSP/401 Fixes (`VaultPage.jsx`, `e2ee.js`, `vercel.json`, `AppShell.jsx`)**: Probed live Render backend and confirmed `OPTIONS /api/documents/<id>/copy` returned `404` while Render lagged behind the Vercel frontend rollout. Added `cloneDocumentIntoFormData` in [e2ee.js](frontend/src/utils/e2ee.js) and updated `handlePasteClipboard` in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) so copy-paste tries `POST /api/documents/<id>/copy` first and automatically falls back on `404`/`405`/preflight failure to downloading, locally decrypting/re-encrypting with a fresh unique DEK, and uploading via the live `POST /api/documents` endpoint. Also added `https://*.onrender.com` and local dev API origins to `img-src` in [vercel.json](frontend/vercel.json) and handled `401` session expiration cleanly in [AppShell.jsx](frontend/src/components/AppShell.jsx) notification polling.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

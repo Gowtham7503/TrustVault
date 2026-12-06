@@ -32,6 +32,7 @@ import {
 import { api, apiUrl } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import {
+  cloneDocumentIntoFormData,
   downloadSecureDocument,
   encryptFileWithUniqueDek,
   isWebCryptoAvailable,
@@ -682,25 +683,61 @@ export default function VaultPage({ trashMode = false }) {
           setNotice(`"${clipboardItem.doc.title}" is already in ${targetFolderLabel}.`);
           return;
         }
-        await api.updateDocument(clipboardItem.doc.id, {
+        const res = await api.updateDocument(clipboardItem.doc.id, {
           folder_id: currentFolderId || null,
         });
         setClipboardItem(null);
-        setNotice(`Moved "${clipboardItem.doc.title}" into ${targetFolderLabel}.`);
+        setNotice(`Moved "${res?.document?.title || clipboardItem.doc.title}" into ${targetFolderLabel}.`);
       } else {
-        const res = await api.copyDocument(clipboardItem.doc.id, {
-          folder_id: currentFolderId || null,
-        });
-        const createdTitle = res?.document?.title || clipboardItem.doc.title;
+        let createdDoc = null;
+        try {
+          const res = await api.copyDocument(clipboardItem.doc.id, {
+            folder_id: currentFolderId || null,
+          });
+          createdDoc = res?.document;
+        } catch (copyErr) {
+          // If the remote backend hasn't deployed /copy yet (404/405 or failed CORS preflight TypeError),
+          // clone cleanly through the existing /download + /documents endpoints.
+          if (copyErr?.status && copyErr.status !== 404 && copyErr.status !== 405) {
+            throw copyErr;
+          }
+          const metaRes = await api.getDocument(clipboardItem.doc.id);
+          const sourceDoc = metaRes?.document || clipboardItem.doc;
+          const formData = await cloneDocumentIntoFormData({
+            doc: sourceDoc,
+            downloadUrl: apiUrl(`/api/documents/${clipboardItem.doc.id}/download`),
+            targetFolderId: currentFolderId || null,
+            privateKey,
+            userPublicKey: user?.public_key,
+          });
+          const uploadRes = await api.uploadDocument(formData);
+          createdDoc = uploadRes?.document;
+        }
+        const createdTitle = createdDoc?.title || clipboardItem.doc.title;
         setNotice(`Pasted "${createdTitle}" into ${targetFolderLabel}.`);
       }
       await fetchHierarchy(routePath, true);
     } catch (err) {
-      setError(err.message);
+      if (err?.status === 401) {
+        await refreshMe();
+        return;
+      }
+      setError(err.message || "Failed to paste item.");
     } finally {
       setPastingClipboard(false);
     }
-  }, [trashMode, clipboardItem, pastingClipboard, breadcrumbs, currentFolderId, fetchHierarchy, routePath]);
+  }, [
+    trashMode,
+    clipboardItem,
+    pastingClipboard,
+    breadcrumbs,
+    currentFolderId,
+    fetchHierarchy,
+    routePath,
+    privateKey,
+    user?.public_key,
+    refreshMe,
+  ]);
 
   useEffect(() => {
     if (trashMode) return undefined;

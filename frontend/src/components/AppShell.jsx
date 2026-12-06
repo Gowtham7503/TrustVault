@@ -46,7 +46,7 @@ export default function AppShell({
   sidebarTree,
   sidebarStats,
 }) {
-  const { user, logout, setUser, changePassword } = useAuth();
+  const { user, logout, setUser, changePassword, refreshMe } = useAuth();
   const navigate = useNavigate();
 
   const [profileOpen, setProfileOpen] = useState(false);
@@ -78,10 +78,12 @@ export default function AppShell({
       const data = await api.listNotifications();
       setNotifications(data.notifications || []);
       setUnreadCount(data.unread_count || 0);
-    } catch {
-      // Ignore transient polling failures
+    } catch (err) {
+      if (err?.status === 401) {
+        refreshMe?.();
+      }
     }
-  }, [user]);
+  }, [user, refreshMe]);
 
   useEffect(() => {
     if (!user) return undefined;
