@@ -51,28 +51,43 @@ export function subscribeLivePolling(
 
   let active = true;
   let inFlight = false;
+  let nextAllowedAt = 0;
+  let errorStreak = 0;
 
-  const runSync = async () => {
+  const runSync = async (force = false) => {
     if (!active || inFlight || document.hidden) return;
+    if (!force && Date.now() < nextAllowedAt) return;
     inFlight = true;
     try {
-      await callback();
+      const ok = await callback();
+      if (ok === false) {
+        errorStreak += 1;
+        const backoff = Math.min(30000, intervalMs * Math.pow(2, errorStreak));
+        nextAllowedAt = Date.now() + backoff;
+      } else {
+        errorStreak = 0;
+        nextAllowedAt = 0;
+      }
+    } catch {
+      errorStreak += 1;
+      const backoff = Math.min(30000, intervalMs * Math.pow(2, errorStreak));
+      nextAllowedAt = Date.now() + backoff;
     } finally {
       inFlight = false;
     }
   };
 
   if (immediate) {
-    runSync();
+    runSync(true);
   }
 
   const onVisibleOrSignal = () => {
-    if (!document.hidden) runSync();
+    if (!document.hidden) runSync(true);
   };
 
   const onStorage = (e) => {
     if (e.key === STORAGE_KEY && !document.hidden) {
-      runSync();
+      runSync(true);
     }
   };
 
@@ -81,7 +96,7 @@ export function subscribeLivePolling(
     ch.addEventListener("message", onVisibleOrSignal);
   }
 
-  const timer = window.setInterval(runSync, intervalMs);
+  const timer = window.setInterval(() => runSync(false), intervalMs);
   window.addEventListener("focus", onVisibleOrSignal);
   window.addEventListener("online", onVisibleOrSignal);
   window.addEventListener(LOCAL_EVENT, onVisibleOrSignal);

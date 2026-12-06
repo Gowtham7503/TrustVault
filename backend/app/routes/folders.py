@@ -127,41 +127,44 @@ def _browse_folder_response(user, current_folder):
     )
     saved_vault_items = []
     for item in saved_rows:
-        doc = item.document
-        if not doc or doc.trashed_at is not None:
+        try:
+            doc = item.document
+            if not doc or doc.trashed_at is not None:
+                continue
+            share = item.share
+            link = item.share_link
+            if share and share.is_active and share.shared_with_user_id == user.id:
+                payload = doc.to_dict()
+                payload.pop("owner_wrapped_dek", None)
+                payload.update(
+                    {
+                        "shortcut_id": item.id,
+                        "is_shortcut": True,
+                        "shortcut_folder_id": item.folder_id,
+                        "permission": share.permission,
+                        "share_id": share.id,
+                        "share_token": share.share_token,
+                        "encrypted_dek": share.encrypted_dek,
+                        "key_sender_public_key": share.key_sender_public_key,
+                    }
+                )
+                saved_vault_items.append(payload)
+            elif link and link.is_active:
+                payload = doc.to_dict()
+                payload.pop("owner_wrapped_dek", None)
+                payload.update(
+                    {
+                        "shortcut_id": item.id,
+                        "is_shortcut": True,
+                        "shortcut_folder_id": item.folder_id,
+                        "permission": link.permission,
+                        "share_token": link.link_token,
+                        "encrypted_dek": link.encrypted_dek,
+                    }
+                )
+                saved_vault_items.append(payload)
+        except Exception:
             continue
-        share = item.share
-        link = item.share_link
-        if share and share.is_active and share.shared_with_user_id == user.id:
-            payload = doc.to_dict()
-            payload.pop("owner_wrapped_dek", None)
-            payload.update(
-                {
-                    "shortcut_id": item.id,
-                    "is_shortcut": True,
-                    "shortcut_folder_id": item.folder_id,
-                    "permission": share.permission,
-                    "share_id": share.id,
-                    "share_token": share.share_token,
-                    "encrypted_dek": share.encrypted_dek,
-                    "key_sender_public_key": share.key_sender_public_key,
-                }
-            )
-            saved_vault_items.append(payload)
-        elif link and link.is_active:
-            payload = doc.to_dict()
-            payload.pop("owner_wrapped_dek", None)
-            payload.update(
-                {
-                    "shortcut_id": item.id,
-                    "is_shortcut": True,
-                    "shortcut_folder_id": item.folder_id,
-                    "permission": link.permission,
-                    "share_token": link.link_token,
-                    "encrypted_dek": link.encrypted_dek,
-                }
-            )
-            saved_vault_items.append(payload)
 
     folder_shortcuts = [
         item for item in saved_vault_items if item.get("shortcut_folder_id") == folder_id

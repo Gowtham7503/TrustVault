@@ -251,12 +251,14 @@ export default function VaultPage({ trashMode = false }) {
         setAllSharedShortcuts(data.all_shared_vault_items || []);
         setStats(data.stats);
         if (!silent) setSelectedItem(null);
+        return true;
       } catch (err) {
         if (err?.status === 401) {
           await refreshMe();
-          return;
+          return true;
         }
         if (!silent) setError(err.message);
+        return false;
       } finally {
         if (!silent) setLoading(false);
       }

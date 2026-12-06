@@ -149,6 +149,14 @@ def create_app(config_class=Config) -> Flask:
         max_mb = max(1, app.config.get("MAX_FILE_BYTES", 10 * 1024 * 1024) // (1024 * 1024))
         return jsonify({"error": f"File exceeds maximum allowed upload size ({max_mb} MB)"}), 413
 
+    @app.errorhandler(500)
+    def internal_server_error(err):
+        if app.config.get("TESTING"):
+            raise err
+        app.logger.exception("Unhandled 500 error: %s", err)
+        db.session.rollback()
+        return jsonify({"error": "Server encountered an unexpected error. Please retry shortly."}), 500
+
     if app.config.get("SERVE_FRONTEND"):
         dist_dir_abs = os.path.abspath(app.config["FRONTEND_DIST_DIR"])
 
