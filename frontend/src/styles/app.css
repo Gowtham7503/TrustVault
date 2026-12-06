@@ -1706,6 +1706,26 @@
   gap: 12px;
 }
 
+.viewer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.viewer-header-actions-desktop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.viewer-mobile-actions {
+  display: none;
+}
+
+.viewer-title-truncate {
+  overflow-wrap: anywhere;
+}
+
 .modal-title {
   font-size: 1.1rem;
   font-weight: 700;
@@ -2722,10 +2742,58 @@
   }
 
   .viewer-header-actions {
-    max-width: 100%;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 6px !important;
+    position: relative;
+    flex: 0 0 auto;
+  }
+
+  .viewer-header-actions-desktop {
+    display: none;
+  }
+
+  .viewer-mobile-actions {
+    display: block;
+    position: relative;
+  }
+
+  .viewer-mobile-actions-toggle {
+    width: 42px;
+    height: 42px;
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .viewer-mobile-actions-menu {
+    position: absolute;
+    z-index: 80;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(220px, calc(100vw - 32px));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.2);
+  }
+
+  .viewer-mobile-action {
+    width: 100%;
+    min-height: 44px;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .viewer-title-truncate {
+    font-size: 0.88rem;
+    line-height: 1.2;
+  }
+
+  .viewer-title-meta {
+    font-size: 0.66rem !important;
+    line-height: 1.25;
   }
 
   .viewer-close-btn {
@@ -2748,6 +2816,10 @@
   .viewer-lightbox-title {
     max-width: 100%;
     font-size: 0.82rem;
+  }
+
+  .viewer-lightbox-backdrop--image .viewer-lightbox-controls > button:not([aria-label="Close zoomed overlay"]) {
+    display: none;
   }
 }
 

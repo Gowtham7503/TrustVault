@@ -663,6 +663,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Fix Mobile File Open and Close Controls (`VaultPage.jsx`, `DocumentViewerModal.jsx`, `app.css`)**: Changed touch file and folder activation to open on a single tap; made the viewer toolbar wrap on narrow screens and enlarged and labeled its close button.
 
+### Prompt 96
+> *"may be we can still decrease the size fo the title more in mobile version and fit those all buttons in the menu button i mean the buttons like download, and close tab. also we have option to close tab when the user touch on the screen other than the tab. that fit screen option is not that suitable we can just click on that image to get zoomed and again zoomed out when i touch screen other than the photo."*
+
+- **What we built**:
+  - **Compact Mobile Viewer and Tap-to-Zoom Images (`DocumentViewerModal.jsx`, `app.css`)**: Reduced the mobile title size and moved viewer actions into a menu. Images open zoom when tapped, toggle scale when tapped again, and close the zoom overlay when the surrounding area is tapped; removed the separate Fit Screen action for images.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Download, Info, Lock, Maximize2, Minimize2, ShieldCheck, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Download, Info, Lock, Maximize2, Minimize2, MoreVertical, ShieldCheck, X, ZoomIn, ZoomOut } from "lucide-react";
 import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import FilePropertiesModal from "./FilePropertiesModal";
@@ -530,8 +530,11 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText, inLightbox = f
       minimalOverlay={inLightbox}
     >
       <div
+        className="viewer-image-zoom-target"
         style={{
           textAlign: "center",
+          display: "table",
+          margin: "0 auto",
           cursor: !inLightbox && onRequestZoom ? "zoom-in" : inLightbox && onToggleZoomScale ? (zoomLevel > 1 ? "zoom-out" : "zoom-in") : "default",
         }}
         onClick={
@@ -930,9 +933,11 @@ export default function DocumentViewerModal({
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [error, setError] = useState("");
+  const mobileActionsRef = useRef(null);
 
   const openLightbox = () => {
     setZoomLevel(1);
@@ -959,6 +964,17 @@ export default function DocumentViewerModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lightboxOpen, onClose]);
+
+  useEffect(() => {
+    if (!mobileActionsOpen) return undefined;
+    const closeOnOutsideTap = (event) => {
+      if (!mobileActionsRef.current?.contains(event.target)) {
+        setMobileActionsOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", closeOnOutsideTap);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideTap);
+  }, [mobileActionsOpen]);
 
   useEffect(() => {
     setLivePermission(permission);
@@ -1200,6 +1216,68 @@ export default function DocumentViewerModal({
   );
   const viewerWatermark = `${user?.email || "TrustVault Viewer"} • ${openedAtUtc} UTC`;
 
+  const renderActionItems = (mobile = false) => {
+    const itemClass = mobile ? "btn btn-secondary btn-sm viewer-mobile-action" : "btn btn-secondary btn-sm";
+    const closeMobileMenu = () => mobile && setMobileActionsOpen(false);
+    return (
+      <>
+        {canDownload && (
+          <button
+            type="button"
+            className={mobile ? "btn btn-emerald btn-sm viewer-mobile-action" : "btn btn-emerald btn-sm"}
+            onClick={() => {
+              handleDownload();
+              closeMobileMenu();
+            }}
+            disabled={downloading}
+          >
+            <Download size={14} />
+            {downloading ? "Decrypting..." : "Download"}
+          </button>
+        )}
+        {!loading && !error && !isImage && (
+          <button
+            type="button"
+            className={lightboxOpen ? "btn btn-primary btn-sm viewer-action-btn" : `${itemClass} viewer-action-btn`}
+            onClick={() => {
+              lightboxOpen ? closeLightbox() : openLightbox();
+              closeMobileMenu();
+            }}
+            title="Open large zoomed overlay"
+          >
+            {lightboxOpen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            {lightboxOpen ? "Exit Zoom" : "Fit Screen"}
+          </button>
+        )}
+        <button
+          type="button"
+          className={`${itemClass} viewer-action-btn`}
+          onClick={() => {
+            setPropertiesOpen(true);
+            closeMobileMenu();
+          }}
+          title="View file properties"
+        >
+          <Info size={14} />
+          Properties
+        </button>
+        <button
+          type="button"
+          className={mobile ? "btn btn-secondary btn-sm viewer-mobile-action" : "btn btn-secondary btn-sm viewer-close-btn"}
+          onClick={() => {
+            closeMobileMenu();
+            onClose?.();
+          }}
+          aria-label="Close file viewer"
+          title="Close file viewer"
+        >
+          <X size={16} />
+          {mobile && "Close viewer"}
+        </button>
+      </>
+    );
+  };
+
   const renderFilePreview = ({ inLightbox = false } = {}) => {
     if (isText && !canDownload) {
       return (
@@ -1242,7 +1320,10 @@ export default function DocumentViewerModal({
     if (isImage && canDownload && blobUrl) {
       return (
         <div
+          className="viewer-image-zoom-target"
           style={{
+            display: "table",
+            margin: "0 auto",
             textAlign: "center",
             cursor: !inLightbox ? "zoom-in" : zoomLevel > 1 ? "zoom-out" : "zoom-in",
           }}
@@ -1366,7 +1447,7 @@ export default function DocumentViewerModal({
             <h2 className="modal-title viewer-title-truncate" title={doc.title}>
               {truncateDisplayName(doc.title, 38)}
             </h2>
-            <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 2, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <div className="viewer-title-meta" style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 2, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <span className="viewer-filename-truncate" title={doc.original_filename}>
                 {truncateDisplayName(doc.original_filename, 34)}
               </span>
@@ -1391,52 +1472,27 @@ export default function DocumentViewerModal({
               )}
             </div>
           </div>
-          <div className="viewer-header-actions" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {canDownload ? (
+          <div className="viewer-header-actions">
+            <div className="viewer-header-actions-desktop">
+              {renderActionItems()}
+            </div>
+            <div className="viewer-mobile-actions" ref={mobileActionsRef}>
               <button
                 type="button"
-                className="btn btn-emerald btn-sm"
-                onClick={handleDownload}
-                disabled={downloading}
+                className="btn btn-secondary viewer-mobile-actions-toggle"
+                onClick={() => setMobileActionsOpen((open) => !open)}
+                aria-label="More file actions"
+                aria-expanded={mobileActionsOpen}
+                aria-haspopup="menu"
               >
-                <Download size={14} />
-                {downloading ? "Decrypting..." : "Download"}
+                <MoreVertical size={20} />
               </button>
-            ) : (
-              <span className="badge badge-view">
-                <Lock size={12} />
-                View Only
-              </span>
-            )}
-            {!loading && !error && (
-              <button
-                type="button"
-                className={`btn btn-sm ${lightboxOpen ? "btn-primary" : "btn-secondary"}`}
-                onClick={() => (lightboxOpen ? closeLightbox() : openLightbox())}
-                title="Open large zoomed overlay view over shadowed background"
-              >
-                {lightboxOpen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                {lightboxOpen ? "Exit Zoom" : "Fit Screen"}
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setPropertiesOpen(true)}
-              title="View file properties"
-            >
-              <Info size={14} />
-              Properties
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm viewer-close-btn"
-              onClick={onClose}
-              aria-label="Close file viewer"
-              title="Close file viewer"
-            >
-              <X size={16} />
-            </button>
+              {mobileActionsOpen && (
+                <div className="viewer-mobile-actions-menu" role="menu">
+                  {renderActionItems(true)}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1462,17 +1518,23 @@ export default function DocumentViewerModal({
 
       {!loading && !error && lightboxOpen && (
         <div
-          className="viewer-lightbox-backdrop"
+          className={`viewer-lightbox-backdrop ${isImage ? "viewer-lightbox-backdrop--image" : ""}`}
           role="dialog"
           aria-modal="true"
           style={{ "--lightbox-zoom": zoomLevel }}
           onClick={closeLightbox}
         >
-          <div className="viewer-lightbox-topbar" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="viewer-lightbox-topbar"
+            onClick={(e) => {
+              if (isImage) closeLightbox();
+              e.stopPropagation();
+            }}
+          >
             <span className="viewer-lightbox-title" title={doc.title}>
               {truncateDisplayName(doc.title, 38)}
             </span>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <div className="viewer-lightbox-controls" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               {(isImage || isPdf || isOffice || isText) && (
                 <>
                   <button
@@ -1516,7 +1578,16 @@ export default function DocumentViewerModal({
               </button>
             </div>
           </div>
-          <div className="viewer-lightbox-stage" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="viewer-lightbox-stage"
+            onClick={(e) => {
+              if (isImage && !e.target.closest(".viewer-image-zoom-target")) {
+                closeLightbox();
+                return;
+              }
+              e.stopPropagation();
+            }}
+          >
             {renderFilePreview({ inLightbox: true })}
           </div>
         </div>
