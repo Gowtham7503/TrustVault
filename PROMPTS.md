@@ -660,3 +660,9 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 ### Entry 6 — Stored XSS via Inline Preview of `.html` / `.svg` Uploads
 - **Problem**: Serving `.html` or `.svg` uploads inline with their original MIME type executes embedded scripts in the app origin.
 - **Fix**: Added `is_safe_inline_mime()` in `backend/app/services/storage_service.py` to downgrade HTML/XHTML/SVG previews to `text/plain; charset=utf-8` with `Content-Security-Policy: default-src 'none'; sandbox`. Verified in `test_g1_stored_xss_neutralized_on_inline_view`.
+
+### Prompt 91
+> *"ok listen codex what prompt i have given here you have to update it to the PROMPTS.md already 90 prompts are inserted you have to start from 91. and directly push everything to git."*
+
+- **What we built**:
+  - **Further Compact Landing Footer (`landing.css`)**: Reduced the landing footer's vertical footprint further by tightening desktop and mobile outer padding, the footer grid's column gap and bottom padding, and the bottom row's top padding.
