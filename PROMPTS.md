@@ -581,6 +581,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. **Ephemeral End-to-End Encrypted Relay Backend (`models.py`, `lan.py`, `db_migrate.py`, `test_lan.py`)**: Added `LanRelayChunk` and `/api/lan/relay/chunks` (`POST`/`GET`) storing AES-256-GCM encrypted binary chunks (`<= 2 MB`/chunk, auto-purged on consume and after 5 minutes) gated strictly to active same-network/paired peers, with `test_lan_encrypted_relay_chunk_upload_consume_and_isolation` in [test_lan.py](backend/tests/test_lan.py).
   2. **Firewall-Safe Relay Permission Setting & Prompt (`lanDevice.js`, `LanSharePage.jsx`, `AppShell.jsx`, `client.js`)**: Added multi-STUN ICE config (`stun.l.google.com` + `stun.cloudflare.com`), a 9-second P2P handshake timeout, and an explicit permission banner + **Allow Firewall-Safe Encrypted Relay fallback** device setting when direct LAN UDP is blocked by a device firewall or Wi-Fi AP isolation, using per-transfer ephemeral ECDH P-256 keys (`AES-256-GCM`) to complete the transfer securely over HTTPS without requiring OS firewall changes.
 
+### Prompt 83
+> *"remove this lan radar feature in the web totally.."*
+
+- **What we built**:
+  - **Complete LAN Feature Removal**: Deleted [lan.py](backend/app/routes/lan.py), [test_lan.py](backend/tests/test_lan.py), [LanSharePage.jsx](frontend/src/pages/LanSharePage.jsx), and [lanDevice.js](frontend/src/utils/lanDevice.js), and reverted all LAN models (`LanPeer`, `LanLink`, `LanSignal`, `LanRelayChunk`), blueprint registration, database migration entries, `/lan` routing, API helpers, profile navigation link, background presence/popup hooks, and `.lan-*` styles across [__init__.py](backend/app/__init__.py), [models.py](backend/app/models.py), [db_migrate.py](backend/app/db_migrate.py), [App.jsx](frontend/src/App.jsx), [client.js](frontend/src/api/client.js), [AppShell.jsx](frontend/src/components/AppShell.jsx), and [app.css](frontend/src/styles/app.css).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

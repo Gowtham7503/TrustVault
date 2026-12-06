@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   Bell,
   Camera,
@@ -16,22 +16,11 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
-  Wifi,
   X,
 } from "lucide-react";
 import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { subscribeLivePolling } from "../utils/liveSync";
-import {
-  clearPendingLanOffer,
-  detectDefaultDevice,
-  formatTransferBytes,
-  getStoredDeviceName,
-  getStoredDiscoverable,
-  getStoredPeerId,
-  setPendingLanOffer,
-  setStoredPeerId,
-} from "../utils/lanDevice";
 
 function DefaultPersonSvg({ size = 20 }) {
   return (
@@ -59,8 +48,6 @@ export default function AppShell({
 }) {
   const { user, logout, setUser, changePassword, refreshMe } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const isOnLanRoute = location.pathname === "/lan";
 
   const [profileOpen, setProfileOpen] = useState(false);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
@@ -86,9 +73,6 @@ export default function AppShell({
   const [unreadCount, setUnreadCount] = useState(0);
   const [clearingNotifications, setClearingNotifications] = useState(false);
   const dismissedNotifIdsRef = useRef(new Set());
-  const [lanNearbyCount, setLanNearbyCount] = useState(0);
-  const [bgLanOffer, setBgLanOffer] = useState(null);
-  const bgLanBackoffUntilRef = useRef(0);
 
   const loadNotifications = React.useCallback(async () => {
     if (!user) return;
@@ -112,92 +96,6 @@ export default function AppShell({
     loadNotifications();
     return subscribeLivePolling(loadNotifications, { intervalMs: 2000 });
   }, [user, loadNotifications]);
-
-  // Keep every online app tab discoverable on the same LAN & alert incoming LAN transfers
-  useEffect(() => {
-    if (!user || isOnLanRoute) {
-      setBgLanOffer(null);
-      return undefined;
-    }
-
-    let active = true;
-    const { defaultName, deviceType } = detectDefaultDevice();
-
-    const syncLanPresence = async () => {
-      if (!active || Date.now() < bgLanBackoffUntilRef.current) return;
-      try {
-        const res = await api.lanHeartbeat({
-          peer_id: getStoredPeerId(),
-          device_name: getStoredDeviceName(defaultName),
-          device_type: deviceType,
-          discoverable: getStoredDiscoverable(),
-        });
-        if (!active) return;
-        if (res.peer?.id) {
-          setStoredPeerId(res.peer.id);
-        }
-        setLanNearbyCount((res.nearby_peers || []).length);
-
-        const activePeerId = res.peer?.id || getStoredPeerId();
-        if (activePeerId) {
-          const sigRes = await api.lanPollSignals(activePeerId);
-          for (const sig of sigRes.signals || []) {
-            if (!active) break;
-            if (sig.signal_type === "transfer_offer") {
-              const offer = {
-                transferId: sig.transfer_id,
-                fromPeerId: sig.from_peer_id,
-                filename: sig.payload?.filename || "shared-file",
-                sizeBytes: Number(sig.payload?.size_bytes || 0),
-                mimeType: sig.payload?.mime_type || "application/octet-stream",
-                senderDeviceName: sig.payload?.sender_device_name || "Nearby Device",
-                senderEmail: sig.payload?.sender_email || "",
-                ephemPubJwk: sig.payload?.ephem_pub_jwk || null,
-              };
-              setPendingLanOffer(offer);
-              setBgLanOffer(offer);
-            } else if (sig.signal_type === "transfer_cancel") {
-              clearPendingLanOffer();
-              setBgLanOffer((prev) => (prev?.transferId === sig.transfer_id ? null : prev));
-            }
-          }
-        }
-      } catch (err) {
-        if (err?.status === 404) {
-          bgLanBackoffUntilRef.current = Date.now() + 45000;
-        }
-      }
-    };
-
-    syncLanPresence();
-    const timer = setInterval(syncLanPresence, 5000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [user, isOnLanRoute]);
-
-  const handleDeclineBgLanOffer = async () => {
-    const offer = bgLanOffer;
-    setBgLanOffer(null);
-    clearPendingLanOffer();
-    const myPeerId = getStoredPeerId();
-    if (!offer || !myPeerId) return;
-    try {
-      await api.lanSendSignal({
-        from_peer_id: myPeerId,
-        to_peer_id: offer.fromPeerId,
-        transfer_id: offer.transferId,
-        signal_type: "transfer_reject",
-        payload: {
-          filename: offer.filename,
-          device_name: getStoredDeviceName(detectDefaultDevice().defaultName),
-        },
-      });
-    } catch {
-      // Ignore
-    }
-  };
 
   const handleOpenNotification = async (notif) => {
     try {
@@ -630,31 +528,6 @@ export default function AppShell({
                   <ShieldCheck size={16} />
                   <span>Audit Trail</span>
                 </NavLink>
-                <NavLink
-                  to="/lan"
-                  onClick={() => setProfileOpen(false)}
-                  className={({ isActive }) => `profile-nav-item ${isActive ? "active" : ""}`}
-                  style={{ justifyContent: "space-between" }}
-                >
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-                    <Wifi size={16} />
-                    <span>LAN Device Share</span>
-                  </span>
-                  {lanNearbyCount > 0 && (
-                    <span
-                      style={{
-                        background: "#dcfce7",
-                        color: "#15803d",
-                        borderRadius: 999,
-                        padding: "1px 7px",
-                        fontSize: "0.7rem",
-                        fontWeight: 700,
-                      }}
-                    >
-                      {lanNearbyCount} online
-                    </span>
-                  )}
-                </NavLink>
               </nav>
 
               <div className="profile-overlay-divider" />
@@ -1047,42 +920,6 @@ export default function AppShell({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-      {bgLanOffer && (
-        <div className="lan-floating-popup" role="dialog" aria-label="Incoming LAN file transfer">
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-            <span className="lan-header-badge">
-              <Wifi size={17} />
-            </span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "#0f172a" }}>
-                Incoming LAN File
-              </div>
-              <div style={{ fontSize: "0.8rem", color: "#475569", marginTop: 2 }}>
-                From <strong>{bgLanOffer.senderDeviceName}</strong>
-                {bgLanOffer.senderEmail ? ` (${bgLanOffer.senderEmail})` : ""}
-              </div>
-              <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 2 }}>
-                {bgLanOffer.filename} &bull; {formatTransferBytes(bgLanOffer.sizeBytes)}
-              </div>
-            </div>
-          </div>
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleDeclineBgLanOffer}>
-              Decline
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => {
-                setBgLanOffer(null);
-                navigate("/lan");
-              }}
-            >
-              Open &amp; Accept
-            </button>
           </div>
         </div>
       )}
