@@ -2576,6 +2576,16 @@
   cursor: pointer;
 }
 
+.avatar-crop-actions-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 24px 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
 /* File Properties Modal */
 .props-list {
   display: flex;
@@ -2867,6 +2877,10 @@
   }
 
   .profile-view-actions-footer {
+    padding: 14px 16px;
+  }
+
+  .avatar-crop-actions-footer {
     padding: 14px 16px;
   }
 

@@ -712,6 +712,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Profile Actions Footer (`AppShell.jsx`, `app.css`)**: Removed the Profile menu, moved Upload Photo, Crop & Edit Photo, and Remove Photo into a bottom action row, and removed Sessions and Password from the profile dialog.
 
+
+### Prompt 104
+> *"remove menu button from the edit and crop overlay and add those at bottom just the cross enough"*
+
+- **What we built**:
+  - **Crop Overlay Footer Actions (`AvatarCropModal.jsx`, `app.css`)**: Removed the action menu from the Edit & Crop overlay, kept the ? close control, and moved zoom, rotate, reset, and save actions to a bottom row.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

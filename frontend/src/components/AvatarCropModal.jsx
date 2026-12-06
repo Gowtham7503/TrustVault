@@ -216,23 +216,7 @@ export default function AvatarCropModal({
               Drag to reposition, scroll or slide to zoom, and rotate before saving.
             </div>
           </div>
-          <ModalActionMenu label="Photo crop actions" onClose={onCancel} closeDisabled={saving}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleZoomChange(zoom - 0.15)} disabled={saving || zoom <= MIN_ZOOM}>
-              <ZoomOut size={14} /> Zoom out
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleZoomChange(zoom + 0.15)} disabled={saving || zoom >= MAX_ZOOM}>
-              <ZoomIn size={14} /> Zoom in
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleRotate} disabled={saving || !imgMeta}>
-              <RotateCw size={14} /> Rotate
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleReset} disabled={saving || !imgMeta}>
-              <RotateCcw size={14} /> Reset crop
-            </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={handleSave} disabled={saving || !imgMeta || Boolean(loadError)}>
-              <Check size={14} /> {saving ? "Saving Photo..." : "Save Profile Photo"}
-            </button>
-          </ModalActionMenu>
+          <ModalActionMenu label="Photo crop actions" onClose={onCancel} closeDisabled={saving} />
         </div>
 
         <div className="modal-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
@@ -289,6 +273,24 @@ export default function AvatarCropModal({
               disabled={saving || !imgMeta}
             />
           </div>
+        </div>
+
+        <div className="avatar-crop-actions-footer">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleZoomChange(zoom - 0.15)} disabled={saving || zoom <= MIN_ZOOM}>
+            <ZoomOut size={14} /> Zoom out
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleZoomChange(zoom + 0.15)} disabled={saving || zoom >= MAX_ZOOM}>
+            <ZoomIn size={14} /> Zoom in
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleRotate} disabled={saving || !imgMeta}>
+            <RotateCw size={14} /> Rotate
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleReset} disabled={saving || !imgMeta}>
+            <RotateCcw size={14} /> Reset crop
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleSave} disabled={saving || !imgMeta || Boolean(loadError)}>
+            <Check size={14} /> {saving ? "Saving Photo..." : "Save Profile Photo"}
+          </button>
         </div>
 
       </div>
