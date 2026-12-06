@@ -620,6 +620,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. **Restored Unsplash Landing Page Images (`vercel.json`, `__init__.py`)**: Added `https://images.unsplash.com` to the `img-src` Content Security Policy directive in [vercel.json](frontend/vercel.json) and [__init__.py](backend/app/__init__.py) so the landing page hero and feature photos load cleanly without CSP blocks.
   2. **Mobile-Responsive Layout & Touch Gestures (`VaultPage.jsx`, `app.css`)**: Added a coarse-pointer double-tap handler (`handleTouchAwareSelect`) and `touch-action: manipulation` so single-tap highlights and double-tap opens work reliably on mobile touchscreens; added three-dot kebab buttons to Vault Grid View folder and file cards; prevented `.doc-grid` horizontal overflow (`minmax(min(280px, 100%), 1fr)`); added horizontal table scroll and compact `<= 680px` mobile rules for `.drive-topbar`, `.drive-sidebar`, `.drive-vault-pane`, `.drive-table`, modals, and viewer lightbox bars.
 
+### Prompt 89
+> *"in home page of mobile version we can hide all mosaic-band section."*
+
+- **What we built**:
+  - **Hide Landing Mosaic Section on Mobile (`app.css`)**: Added `.mosaic-band { display: none; }` inside `@media (max-width: 760px)` in [app.css](frontend/src/styles/app.css) so the 4-panel mosaic band on [LandingPage.jsx](frontend/src/pages/LandingPage.jsx) stays hidden on mobile viewports while preserving it on desktop.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

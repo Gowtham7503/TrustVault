@@ -2567,3 +2567,9 @@
     font-size: 0.82rem;
   }
 }
+
+@media (max-width: 760px) {
+  .mosaic-band {
+    display: none;
+  }
+}
