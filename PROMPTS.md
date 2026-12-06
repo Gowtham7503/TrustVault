@@ -726,6 +726,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Crop Overlay Mobile Header (AvatarCropModal.jsx, app.css)**: Kept the crop dialog header on one row on mobile and aligned its ? close control to the top right so it does not wrap below the title.
 
+
+### Prompt 106
+> *"its doesn't changed, the cross mark is the not pinned do a thing hide title to show the cross pin right there"*
+
+- **What we built**:
+  - **Crop Close Button Placement on Mobile (app.css)**: Hid the Edit & Crop title on mobile and absolutely positioned the ? control at the top right of the overlay header.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

@@ -2889,17 +2889,21 @@
   }
 
   .avatar-crop-header {
-    flex-wrap: nowrap;
-    align-items: flex-start;
+    position: relative;
+    display: block;
+    min-height: 64px;
+    padding: 0;
+  }
+
+  .avatar-crop-header .avatar-crop-heading {
+    display: none;
   }
 
   .avatar-crop-header .modal-actions-wrap {
-    margin-left: auto;
-  }
-
-  .avatar-crop-heading .modal-title {
-    font-size: 1rem;
-    line-height: 1.2;
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    z-index: 2;
   }
 
   .viewer-lightbox-topbar {
