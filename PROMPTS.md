@@ -626,6 +626,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Hide Landing Mosaic Section on Mobile (`app.css`)**: Added `.mosaic-band { display: none; }` inside `@media (max-width: 760px)` in [app.css](frontend/src/styles/app.css) so the 4-panel mosaic band on [LandingPage.jsx](frontend/src/pages/LandingPage.jsx) stays hidden on mobile viewports while preserving it on desktop.
 
+### Prompt 90
+> *"reduce the size of the footer"*
+
+- **What we built**:
+  - **Compact Landing Footer (`landing.css`)**: Reduced `.landing-footer` padding (`36px 24px 20px` desktop, `28px 18px 16px` mobile), `.footer-grid` gap and bottom padding, `.footer-col-title` margin, `.footer-links` spacing/font-size, and switched the mobile `<= 960px` `.footer-grid` layout to a compact 2-column grid instead of 5 stacked rows.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
