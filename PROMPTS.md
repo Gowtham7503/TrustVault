@@ -463,6 +463,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 67
+> *"TypeError: h.destroy is not a function ... when i tried to open shared pdf access in another account"*
+
+- **What we built**:
+  1. **PDF.js v6 Cleanup Fix (`loadingTask.destroy()`)**: In `pdfjs-dist` v6 (`6.5.438`), `PDFDocumentProxy` exposes `cleanup()` / `loadingTask`, while `destroy()` lives on `PDFDocumentLoadingTask` (`loadingTask`). Updated `WatermarkedPdfCanvasViewer` in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) to clean up via `pdfDoc.cleanup()` and `loadingTask.destroy()` with function guards, and memoized the viewer open timestamp so live polling does not trigger unnecessary PDF re-renders.
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`

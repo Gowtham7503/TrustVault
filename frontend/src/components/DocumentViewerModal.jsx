@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { Download, Lock, ShieldCheck, X } from "lucide-react";
@@ -303,6 +303,7 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
 
   useEffect(() => {
     let active = true;
+    let loadingTask = null;
     let pdfDoc = null;
     const container = containerRef.current;
 
@@ -312,10 +313,12 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
       setRenderError("");
       container.innerHTML = "";
       try {
-        const loadingTask = pdfjsLib.getDocument({ data: pdfBytes.slice() });
+        loadingTask = pdfjsLib.getDocument({ data: pdfBytes.slice() });
         pdfDoc = await loadingTask.promise;
         if (!active) {
-          await pdfDoc.destroy();
+          if (typeof loadingTask?.destroy === "function") {
+            await loadingTask.destroy().catch(() => {});
+          }
           return;
         }
         setPageCount(pdfDoc.numPages);
@@ -358,8 +361,11 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
     renderPdfPages();
     return () => {
       active = false;
-      if (pdfDoc) {
-        pdfDoc.destroy().catch(() => {});
+      if (pdfDoc && typeof pdfDoc.cleanup === "function") {
+        Promise.resolve(pdfDoc.cleanup()).catch(() => {});
+      }
+      if (loadingTask && typeof loadingTask.destroy === "function") {
+        Promise.resolve(loadingTask.destroy()).catch(() => {});
       }
     };
   }, [pdfBytes, watermarkText]);
@@ -1023,7 +1029,11 @@ export default function DocumentViewerModal({
   const isAudio = contentType.startsWith("audio/");
   const isOffice = isOfficeDocumentMime(contentType);
   const isText = contentType.startsWith("text/") || contentType.includes("json");
-  const viewerWatermark = `${user?.email || "TrustVault Viewer"} • ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  const openedAtUtc = useMemo(
+    () => new Date().toISOString().slice(0, 16).replace("T", " "),
+    [doc?.id]
+  );
+  const viewerWatermark = `${user?.email || "TrustVault Viewer"} • ${openedAtUtc} UTC`;
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">
