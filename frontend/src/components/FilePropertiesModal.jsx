@@ -66,9 +66,7 @@ export default function FilePropertiesModal({ doc, locationLabel, onClose }) {
               </div>
             </div>
           </div>
-          <ModalActionMenu label="File properties actions">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close</button>
-          </ModalActionMenu>
+          <ModalActionMenu label="File properties actions" onClose={onClose} />
         </div>
 
         <div className="modal-body">

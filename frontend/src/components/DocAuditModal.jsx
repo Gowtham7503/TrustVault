@@ -45,9 +45,7 @@ export default function DocAuditModal({ doc, onClose }) {
               </div>
             </div>
           </div>
-          <ModalActionMenu label="Audit trail actions">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close</button>
-          </ModalActionMenu>
+          <ModalActionMenu label="Audit trail actions" onClose={onClose} />
         </div>
 
         <div className="modal-body">

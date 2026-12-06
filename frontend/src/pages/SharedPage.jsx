@@ -300,8 +300,7 @@ export default function SharedPage() {
           <div className="modal-panel" style={{ maxWidth: 460 }}>
             <div className="modal-header">
               <h2 className="modal-title">Enter Share Access Key</h2>
-              <ModalActionMenu label="Access key actions">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setKeyPrompt(null)}>Cancel</button>
+              <ModalActionMenu label="Access key actions" onClose={() => setKeyPrompt(null)}>
                 <button type="submit" form="shared-access-key-form" className="btn btn-primary btn-sm" disabled={verifyingKey}>
                   <KeyRound size={14} /> {verifyingKey ? "Verifying..." : "Open File"}
                 </button>

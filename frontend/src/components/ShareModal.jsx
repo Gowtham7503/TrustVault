@@ -582,7 +582,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
               Only users with an active share link or explicit permission can open this file.
             </div>
           </div>
-          <ModalActionMenu label="Share dialog actions">
+          <ModalActionMenu label="Share dialog actions" onClose={onClose}>
             <button type="submit" form="create-share-link-form" className="btn btn-primary btn-sm" disabled={creatingLink}>
               <Plus size={15} /> {creatingLink ? "Creating Link..." : "Create Link"}
             </button>
@@ -594,7 +594,6 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                 <Icon size={14} /> {label}
               </button>
             ))}
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close</button>
           </ModalActionMenu>
         </div>
 
@@ -771,25 +770,16 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                   {activeHistoryTab.subtitle}
                 </div>
               </div>
-              <ModalActionMenu label="Share history actions">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHistoryModal(null)}>Close</button>
+              <ModalActionMenu label="Share history actions" onClose={() => setHistoryModal(null)}>
+                {historyTabs.map(({ id, label, Icon }) => (
+                  <button key={id} type="button" className={`btn btn-sm ${historyModal === id ? "btn-primary" : "btn-secondary"}`} onClick={() => setHistoryModal(id)}>
+                    <Icon size={14} /> {label}
+                  </button>
+                ))}
               </ModalActionMenu>
             </div>
 
             <div className="modal-body">
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
-                {historyTabs.map(({ id, label }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`btn btn-sm ${historyModal === id ? "btn-primary" : "btn-secondary"}`}
-                    onClick={() => setHistoryModal(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
               {activeHistoryTab.count === 0 ? (
                 <div className="alert alert-info">
                   <span>{activeHistoryTab.emptyText}</span>

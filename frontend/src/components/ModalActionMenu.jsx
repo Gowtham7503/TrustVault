@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { MoreVertical } from "lucide-react";
+import { MoreVertical, X } from "lucide-react";
 
-export default function ModalActionMenu({ children, label = "More actions" }) {
+export default function ModalActionMenu({ children, label = "More actions", onClose, closeDisabled = false }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
+  const hasActions = React.Children.toArray(children).length > 0;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -25,15 +26,27 @@ export default function ModalActionMenu({ children, label = "More actions" }) {
     <div className="modal-actions-wrap" ref={menuRef}>
       <button
         type="button"
-        className="btn btn-secondary modal-actions-trigger"
-        onClick={() => setOpen((value) => !value)}
-        aria-label={label}
-        aria-expanded={open}
-        aria-haspopup="menu"
+        className="btn btn-secondary modal-actions-close"
+        onClick={onClose}
+        disabled={closeDisabled}
+        aria-label="Close dialog"
+        title="Close"
       >
-        <MoreVertical size={19} />
+        <X size={18} />
       </button>
-      {open && (
+      {hasActions && (
+        <button
+          type="button"
+          className="btn btn-secondary modal-actions-trigger"
+          onClick={() => setOpen((value) => !value)}
+          aria-label={label}
+          aria-expanded={open}
+          aria-haspopup="menu"
+        >
+          <MoreVertical size={19} />
+        </button>
+      )}
+      {hasActions && open && (
         <div
           className="modal-actions-menu"
           role="menu"

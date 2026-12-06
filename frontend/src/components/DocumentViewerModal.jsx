@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Download, Info, Lock, Maximize2, Minimize2, MoreVertical, ShieldCheck, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Download, Info, Lock, Maximize2, Minimize2, ShieldCheck, ZoomIn, ZoomOut } from "lucide-react";
 import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import FilePropertiesModal from "./FilePropertiesModal";
@@ -928,11 +928,9 @@ export default function DocumentViewerModal({
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [error, setError] = useState("");
-  const mobileActionsRef = useRef(null);
 
   const openLightbox = () => {
     setZoomLevel(1);
@@ -959,17 +957,6 @@ export default function DocumentViewerModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lightboxOpen, onClose]);
-
-  useEffect(() => {
-    if (!mobileActionsOpen) return undefined;
-    const closeOnOutsideTap = (event) => {
-      if (!mobileActionsRef.current?.contains(event.target)) {
-        setMobileActionsOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", closeOnOutsideTap);
-    return () => document.removeEventListener("pointerdown", closeOnOutsideTap);
-  }, [mobileActionsOpen]);
 
   useEffect(() => {
     setLivePermission(permission);
@@ -1211,19 +1198,15 @@ export default function DocumentViewerModal({
   );
   const viewerWatermark = `${user?.email || "TrustVault Viewer"} • ${openedAtUtc} UTC`;
 
-  const renderActionItems = (mobile = false) => {
-    const itemClass = mobile ? "btn btn-secondary btn-sm viewer-mobile-action" : "btn btn-secondary btn-sm";
-    const closeMobileMenu = () => mobile && setMobileActionsOpen(false);
+  const renderActionItems = () => {
+    const itemClass = "btn btn-secondary btn-sm viewer-mobile-action";
     return (
       <>
         {canDownload && (
           <button
             type="button"
-            className={mobile ? "btn btn-emerald btn-sm viewer-mobile-action" : "btn btn-emerald btn-sm"}
-            onClick={() => {
-              handleDownload();
-              closeMobileMenu();
-            }}
+            className="btn btn-emerald btn-sm viewer-mobile-action"
+            onClick={handleDownload}
             disabled={downloading}
           >
             <Download size={14} />
@@ -1233,11 +1216,8 @@ export default function DocumentViewerModal({
         {!loading && !error && !isImage && (
           <button
             type="button"
-            className={lightboxOpen ? "btn btn-primary btn-sm viewer-action-btn" : `${itemClass} viewer-action-btn`}
-            onClick={() => {
-              lightboxOpen ? closeLightbox() : openLightbox();
-              closeMobileMenu();
-            }}
+            className={lightboxOpen ? "btn btn-primary btn-sm viewer-mobile-action" : itemClass}
+            onClick={() => (lightboxOpen ? closeLightbox() : openLightbox())}
             title="Open large zoomed overlay"
           >
             {lightboxOpen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
@@ -1246,28 +1226,12 @@ export default function DocumentViewerModal({
         )}
         <button
           type="button"
-          className={`${itemClass} viewer-action-btn`}
-          onClick={() => {
-            setPropertiesOpen(true);
-            closeMobileMenu();
-          }}
+          className={itemClass}
+          onClick={() => setPropertiesOpen(true)}
           title="View file properties"
         >
           <Info size={14} />
           Properties
-        </button>
-        <button
-          type="button"
-          className={mobile ? "btn btn-secondary btn-sm viewer-mobile-action" : "btn btn-secondary btn-sm viewer-close-btn"}
-          onClick={() => {
-            closeMobileMenu();
-            onClose?.();
-          }}
-          aria-label="Close file viewer"
-          title="Close file viewer"
-        >
-          <X size={16} />
-          {mobile && "Close viewer"}
         </button>
       </>
     );
@@ -1468,26 +1432,9 @@ export default function DocumentViewerModal({
             </div>
           </div>
           <div className="viewer-header-actions">
-            <div className="viewer-header-actions-desktop">
+            <ModalActionMenu label="Viewer actions" onClose={onClose}>
               {renderActionItems()}
-            </div>
-            <div className="viewer-mobile-actions" ref={mobileActionsRef}>
-              <button
-                type="button"
-                className="btn btn-secondary viewer-mobile-actions-toggle"
-                onClick={() => setMobileActionsOpen((open) => !open)}
-                aria-label="More file actions"
-                aria-expanded={mobileActionsOpen}
-                aria-haspopup="menu"
-              >
-                <MoreVertical size={20} />
-              </button>
-              {mobileActionsOpen && (
-                <div className="viewer-mobile-actions-menu" role="menu">
-                  {renderActionItems(true)}
-                </div>
-              )}
-            </div>
+            </ModalActionMenu>
           </div>
         </div>
 
@@ -1522,14 +1469,14 @@ export default function DocumentViewerModal({
           <div
             className="viewer-lightbox-topbar"
             onClick={(e) => {
-              if (isImage) closeLightbox();
+              if (isImage && !e.target.closest(".modal-actions-wrap")) closeLightbox();
               e.stopPropagation();
             }}
           >
             <span className="viewer-lightbox-title" title={doc.title}>
               {truncateDisplayName(doc.title, 38)}
             </span>
-            <ModalActionMenu label="Zoom and image actions">
+            <ModalActionMenu label="Zoom and image actions" onClose={closeLightbox}>
               {(isImage || isPdf || isOffice || isText) && (
                 <>
                   <button
@@ -1562,15 +1509,6 @@ export default function DocumentViewerModal({
                   </button>
                 </>
               )}
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={closeLightbox}
-                aria-label="Close zoomed overlay"
-              >
-                <X size={16} />
-                Close
-              </button>
             </ModalActionMenu>
           </div>
           <div

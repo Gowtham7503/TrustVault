@@ -216,7 +216,7 @@ export default function AvatarCropModal({
               Drag to reposition, scroll or slide to zoom, and rotate before saving.
             </div>
           </div>
-          <ModalActionMenu label="Photo crop actions">
+          <ModalActionMenu label="Photo crop actions" onClose={onCancel} closeDisabled={saving}>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleZoomChange(zoom - 0.15)} disabled={saving || zoom <= MIN_ZOOM}>
               <ZoomOut size={14} /> Zoom out
             </button>
@@ -228,9 +228,6 @@ export default function AvatarCropModal({
             </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={handleReset} disabled={saving || !imgMeta}>
               <RotateCcw size={14} /> Reset crop
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel} disabled={saving}>
-              Cancel
             </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={handleSave} disabled={saving || !imgMeta || Boolean(loadError)}>
               <Check size={14} /> {saving ? "Saving Photo..." : "Save Profile Photo"}

@@ -685,7 +685,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 > *"remove footer close named button in the every overlay displayed when i click on them and add all the buttons to the menu button at the top right. do the overlay same as the image overlay in mobile. also in pc version remove all the bottom close buttons."*
 
 - **What we built**:
-  - **Unified Overlay Action Menus (`ModalActionMenu.jsx`, modal components, `app.css`)**: Moved modal-level actions, crop controls, cancel/close controls, and form submissions into top-right menus, removed modal footers, and made mobile overlays fill the screen like the image viewer.
+  - **Unified Overlay Action Menus (`ModalActionMenu.jsx`, modal components, `app.css`)**: Moved modal-level and form actions into top-right menus, removed footer controls, and made mobile overlays fill the screen like the image viewer.
+
+### Prompt 100
+> *"remove close buttons from those menus and add a cross button beside those menu buttons"*
+
+- **What we built**:
+  - **Separate Overlay Close Controls (`ModalActionMenu.jsx`, modal components)**: Removed Close and Cancel menu items and added a dedicated × control beside each top-right actions menu; close-only overlays now show the × control without an empty menu.
 
 ---
 

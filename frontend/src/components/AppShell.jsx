@@ -912,7 +912,7 @@ export default function AppShell({
                   Review devices signed into your account and revoke any unrecognized session.
                 </p>
               </div>
-              <ModalActionMenu label="Session actions">
+              <ModalActionMenu label="Session actions" onClose={() => setSessionsOpen(false)}>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
@@ -920,9 +920,6 @@ export default function AppShell({
                   disabled={sessionsLoading || sessions.filter((s) => !s.is_current).length === 0}
                 >
                   Sign out other devices
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSessionsOpen(false)}>
-                  Close
                 </button>
               </ModalActionMenu>
             </div>
@@ -984,10 +981,7 @@ export default function AppShell({
           <div className="modal-panel">
             <div className="modal-header">
               <h2 className="modal-title">Change Password</h2>
-              <ModalActionMenu label="Password actions">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(false)}>
-                  Cancel
-                </button>
+              <ModalActionMenu label="Password actions" onClose={() => setPasswordOpen(false)}>
                 <button type="submit" form="change-password-form" className="btn btn-primary btn-sm" disabled={passwordBusy}>
                   {passwordBusy ? "Updating..." : "Update Password"}
                 </button>
@@ -1052,7 +1046,7 @@ export default function AppShell({
           >
             <div className="modal-header">
               <h2 className="modal-title">Your Profile</h2>
-              <ModalActionMenu label="Profile actions">
+              <ModalActionMenu label="Profile actions" onClose={() => setProfileViewOpen(false)}>
                 <label htmlFor="profile-avatar-upload" className="btn btn-primary btn-sm modal-actions-item" style={{ cursor: "pointer" }}>
                   <Camera size={14} /> {avatarSrc ? "Upload New Photo" : "Upload Photo"}
                 </label>
@@ -1085,9 +1079,6 @@ export default function AppShell({
                   }}
                 >
                   <KeyRound size={14} /> Password
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setProfileViewOpen(false)}>
-                  Close
                 </button>
               </ModalActionMenu>
             </div>

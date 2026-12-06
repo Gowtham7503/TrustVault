@@ -1445,8 +1445,7 @@ export default function VaultPage({ trashMode = false }) {
           <div className="modal-panel" style={{ maxWidth: 440 }}>
             <div className="modal-header">
               <h2 className="modal-title">New Folder in {currentFolderName}</h2>
-              <ModalActionMenu label="New folder actions">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setNewFolderOpen(false)}>Cancel</button>
+              <ModalActionMenu label="New folder actions" onClose={() => setNewFolderOpen(false)}>
                 <button type="submit" form="create-folder-form" className="btn btn-primary btn-sm" disabled={creatingFolder}>
                   <FolderPlus size={15} /> {creatingFolder ? "Creating..." : "Create Folder"}
                 </button>
@@ -1479,8 +1478,7 @@ export default function VaultPage({ trashMode = false }) {
           <div className="modal-panel" style={{ maxWidth: 440 }}>
             <div className="modal-header">
               <h2 className="modal-title">Rename Folder</h2>
-              <ModalActionMenu label="Rename folder actions">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRenameTarget(null)}>Cancel</button>
+              <ModalActionMenu label="Rename folder actions" onClose={() => setRenameTarget(null)}>
                 <button type="submit" form="rename-folder-form" className="btn btn-primary btn-sm">Save Name</button>
               </ModalActionMenu>
             </div>
@@ -1510,8 +1508,7 @@ export default function VaultPage({ trashMode = false }) {
           <div className="modal-panel" style={{ maxWidth: 480 }}>
             <div className="modal-header">
               <h2 className="modal-title">Upload File to {currentFolderName}</h2>
-              <ModalActionMenu label="Upload actions">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setUploadModalOpen(false)}>Cancel</button>
+              <ModalActionMenu label="Upload actions" onClose={() => setUploadModalOpen(false)}>
                 <button
                   type="submit"
                   form="upload-files-form"
@@ -1575,8 +1572,7 @@ export default function VaultPage({ trashMode = false }) {
               <h2 className="modal-title viewer-title-truncate" title={moveDoc.title}>
                 Move &ldquo;{truncateDisplayName(moveDoc.title, 30)}&rdquo;
               </h2>
-              <ModalActionMenu label="Move file actions">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMoveDoc(null)}>Cancel</button>
+              <ModalActionMenu label="Move file actions" onClose={() => setMoveDoc(null)}>
                 <button type="submit" form="move-file-form" className="btn btn-primary btn-sm">Move File</button>
               </ModalActionMenu>
             </div>
