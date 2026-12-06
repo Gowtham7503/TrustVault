@@ -10,33 +10,93 @@ import {
   resolveSafeViewerMime,
   unwrapDocumentDek,
 } from "../utils/e2ee";
+import {
+  isOfficeDocumentMime,
+  OFFICE_MIMES,
+  parseDocxBytes,
+  parsePptxBytes,
+  parseXlsxBytes,
+} from "../utils/officePreview";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+function escapeXml(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function buildWatermarkSvgDataUrl(watermarkText, color = "rgba(15, 23, 42, 0.14)") {
+  const safeWatermark = escapeXml(watermarkText);
+  const svg = encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="170"><text x="160" y="85" fill="${color}" font-family="Inter,system-ui,sans-serif" font-size="12" font-weight="600" text-anchor="middle" transform="rotate(-24 160 85)">${safeWatermark}</text></svg>`
+  );
+  return `url("data:image/svg+xml,${svg}")`;
+}
+
+function WatermarkOverlay({ watermarkText, lightText = false }) {
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        position: "absolute",
+        inset: 0,
+        pointerEvents: "none",
+        zIndex: 4,
+        backgroundImage: buildWatermarkSvgDataUrl(
+          watermarkText,
+          lightText ? "rgba(248, 250, 252, 0.16)" : "rgba(15, 23, 42, 0.14)"
+        ),
+        backgroundRepeat: "repeat",
+        borderRadius: 10,
+      }}
+    />
+  );
+}
 
 function drawWatermarkOnCanvas(ctx, width, height, text) {
   if (!text) return;
   ctx.save();
-  ctx.font = "600 13px Inter, system-ui, -apple-system, sans-serif";
-  ctx.fillStyle = "rgba(15, 23, 42, 0.14)";
+  // Reset any prior canvas scale transform (e.g., from PDF.js) so spacing stays uniform
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const scaleFactor = Math.max(1, Math.min(width, height) / 540);
+  const fontSize = Math.round(13 * scaleFactor);
+  ctx.font = `600 ${fontSize}px Inter, system-ui, -apple-system, sans-serif`;
+  ctx.fillStyle = "rgba(15, 23, 42, 0.18)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+  ctx.lineWidth = Math.max(1, scaleFactor * 0.8);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const stepX = 280;
-  const stepY = 170;
+  const stepX = Math.round(280 * scaleFactor);
+  const stepY = Math.round(170 * scaleFactor);
   ctx.translate(width / 2, height / 2);
   ctx.rotate((-28 * Math.PI) / 180);
   for (let y = -height; y <= height; y += stepY) {
     for (let x = -width; x <= width; x += stepX) {
+      ctx.strokeText(text, x, y);
       ctx.fillText(text, x, y);
     }
   }
   ctx.restore();
 }
 
-function ProtectedViewOnlyShell({ label, watermarkText, children }) {
+function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, children }) {
   const [curtainReason, setCurtainReason] = useState("");
+  const [holdLockEnabled, setHoldLockEnabled] = useState(false);
+  const [holdingReveal, setHoldingReveal] = useState(false);
+
+  const isShielded = Boolean(curtainReason) || (holdLockEnabled && !holdingReveal);
+
+  useEffect(() => {
+    onCurtainChange?.(isShielded);
+  }, [isShielded, onCurtainChange]);
 
   useEffect(() => {
     const activateCurtain = (reason) => {
+      setHoldingReveal(false);
       setCurtainReason(reason);
     };
     const clearFocusCurtain = () => {
@@ -61,6 +121,11 @@ function ProtectedViewOnlyShell({ label, watermarkText, children }) {
     };
     const onFreeze = () => {
       activateCurtain("App switch detected — protected view paused.");
+    };
+    const onTouchCapture = (e) => {
+      if (e.touches && e.touches.length >= 2) {
+        activateCurtain("Multi-touch / screenshot gesture detected — protected view paused.");
+      }
     };
     const onKeyDown = (e) => {
       const k = (e.key || "").toLowerCase();
@@ -93,6 +158,8 @@ function ProtectedViewOnlyShell({ label, watermarkText, children }) {
     window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", onVisibilityChange);
     document.addEventListener("freeze", onFreeze);
+    window.addEventListener("touchstart", onTouchCapture, { capture: true, passive: true });
+    window.addEventListener("touchmove", onTouchCapture, { capture: true, passive: true });
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp, true);
 
@@ -102,15 +169,21 @@ function ProtectedViewOnlyShell({ label, watermarkText, children }) {
       window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       document.removeEventListener("freeze", onFreeze);
+      window.removeEventListener("touchstart", onTouchCapture, true);
+      window.removeEventListener("touchmove", onTouchCapture, true);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp, true);
     };
   }, []);
 
-  const handleMultiTouchGuard = (e) => {
-    if (e.touches && e.touches.length >= 2) {
-      e.preventDefault();
-      setCurtainReason("Multi-touch / screenshot gesture detected — protected view paused.");
+  const revealStart = () => {
+    if (holdLockEnabled && !curtainReason) {
+      setHoldingReveal(true);
+    }
+  };
+  const revealStop = () => {
+    if (holdingReveal) {
+      setHoldingReveal(false);
     }
   };
 
@@ -121,8 +194,12 @@ function ProtectedViewOnlyShell({ label, watermarkText, children }) {
       onDragStart={(e) => e.preventDefault()}
       onCopy={(e) => e.preventDefault()}
       onCut={(e) => e.preventDefault()}
-      onTouchStart={handleMultiTouchGuard}
-      onTouchMove={handleMultiTouchGuard}
+      onPointerDown={revealStart}
+      onPointerUp={revealStop}
+      onPointerCancel={revealStop}
+      onPointerLeave={revealStop}
+      onTouchEnd={revealStop}
+      onTouchCancel={revealStop}
       style={{
         position: "relative",
         background: "#0f172a",
@@ -144,15 +221,33 @@ function ProtectedViewOnlyShell({ label, watermarkText, children }) {
         }}
       >
         <span>{label}</span>
-        <span>{watermarkText}</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span>{watermarkText}</span>
+          <button
+            type="button"
+            className={`btn btn-sm ${holdLockEnabled ? "btn-primary" : "btn-secondary"}`}
+            style={{ padding: "3px 8px", fontSize: "0.7rem" }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              setHoldingReveal(false);
+              setHoldLockEnabled((prev) => !prev);
+            }}
+            title="Require pressing and holding to view content on mobile or desktop"
+          >
+            {holdLockEnabled ? "Hold-to-View: ON" : "Hold-to-View: OFF"}
+          </button>
+        </div>
       </div>
 
-      <div style={{ display: curtainReason ? "none" : "block" }}>
+      <div style={{ display: isShielded ? "none" : "block" }}>
         {children}
       </div>
 
-      {curtainReason && (
+      {isShielded && (
         <div
+          onPointerDown={revealStart}
+          onTouchStart={revealStart}
           style={{
             minHeight: 260,
             display: "grid",
@@ -160,23 +255,27 @@ function ProtectedViewOnlyShell({ label, watermarkText, children }) {
             padding: 24,
             color: "#f8fafc",
             textAlign: "center",
+            userSelect: "none",
           }}
         >
           <div style={{ maxWidth: 420 }}>
             <Lock size={28} style={{ margin: "0 auto 10px", display: "block", color: "#93c5fd" }} />
             <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 6 }}>
-              Protected Content Hidden
+              {curtainReason ? "Protected Content Hidden" : "Hold-to-View Shield Active"}
             </div>
             <p style={{ fontSize: "0.84rem", color: "#cbd5e1", margin: "0 0 14px" }}>
-              {curtainReason}
+              {curtainReason ||
+                "Press and hold inside this box to reveal content. Releasing immediately locks the screen again."}
             </p>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setCurtainReason("")}
-            >
-              Resume View
-            </button>
+            {curtainReason && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setCurtainReason("")}
+              >
+                Resume View
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -280,6 +379,7 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
         style={{
           maxHeight: "60vh",
           overflowY: "auto",
+          touchAction: "pan-y",
           padding: "10px",
           background: "#e2e8f0",
           borderRadius: 10,
@@ -375,21 +475,7 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText }) {
   );
 }
 
-function escapeXml(value) {
-  return String(value || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
 function ProtectedViewOnlyTextViewer({ textContent, watermarkText }) {
-  const safeWatermark = escapeXml(watermarkText);
-  const svg = encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="170"><text x="160" y="85" fill="rgba(248,250,252,0.12)" font-family="Inter,system-ui,sans-serif" font-size="12" font-weight="600" text-anchor="middle" transform="rotate(-24 160 85)">${safeWatermark}</text></svg>`
-  );
-
   return (
     <ProtectedViewOnlyShell
       label="View-Only Protected Text (Copy, Print & App-Switch Blocked)"
@@ -397,18 +483,313 @@ function ProtectedViewOnlyTextViewer({ textContent, watermarkText }) {
     >
       <div style={{ position: "relative" }}>
         <pre className="viewer-pre" style={{ margin: 0 }}>{textContent}</pre>
-        <div
-          aria-hidden="true"
+        <WatermarkOverlay watermarkText={watermarkText} lightText />
+      </div>
+    </ProtectedViewOnlyShell>
+  );
+}
+
+function ProtectedViewOnlyVideoViewer({ mediaUrl, watermarkText }) {
+  const videoRef = useRef(null);
+  const handleCurtain = (shielded) => {
+    if (shielded && videoRef.current && !videoRef.current.paused) {
+      videoRef.current.pause();
+    }
+  };
+
+  return (
+    <ProtectedViewOnlyShell
+      label="View-Only Protected Video (Download & Capture Protected)"
+      watermarkText={watermarkText}
+      onCurtainChange={handleCurtain}
+    >
+      <div style={{ position: "relative", textAlign: "center" }}>
+        <video
+          ref={videoRef}
+          src={mediaUrl}
+          controls
+          playsInline
+          controlsList="nodownload noplaybackrate"
+          disablePictureInPicture
+          disableRemotePlayback
+          onContextMenu={(e) => e.preventDefault()}
           style={{
-            position: "absolute",
-            inset: 0,
-            pointerEvents: "none",
-            backgroundImage: `url("data:image/svg+xml,${svg}")`,
-            backgroundRepeat: "repeat",
-            borderRadius: 12,
+            width: "100%",
+            maxHeight: "58vh",
+            borderRadius: 10,
+            background: "#020617",
           }}
         />
+        <WatermarkOverlay watermarkText={`${watermarkText} • NO CAPTURE`} lightText />
       </div>
+    </ProtectedViewOnlyShell>
+  );
+}
+
+function ProtectedViewOnlyAudioViewer({ mediaUrl, title, watermarkText }) {
+  const audioRef = useRef(null);
+  const handleCurtain = (shielded) => {
+    if (shielded && audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+    }
+  };
+
+  return (
+    <ProtectedViewOnlyShell
+      label="View-Only Protected Audio (Downloads Disabled)"
+      watermarkText={watermarkText}
+      onCurtainChange={handleCurtain}
+    >
+      <div
+        style={{
+          background: "#1e293b",
+          borderRadius: 10,
+          padding: 20,
+          textAlign: "center",
+        }}
+      >
+        <div style={{ color: "#e2e8f0", fontWeight: 600, fontSize: "0.9rem", marginBottom: 12 }}>
+          {title}
+        </div>
+        <audio
+          ref={audioRef}
+          src={mediaUrl}
+          controls
+          controlsList="nodownload"
+          onContextMenu={(e) => e.preventDefault()}
+          style={{ width: "100%" }}
+        />
+      </div>
+    </ProtectedViewOnlyShell>
+  );
+}
+
+function renderTextRuns(runs) {
+  return runs.map((run, idx) => {
+    let content = run.text;
+    if (run.bold) content = <strong>{content}</strong>;
+    if (run.italic) content = <em>{content}</em>;
+    return <React.Fragment key={idx}>{content}</React.Fragment>;
+  });
+}
+
+function OfficeDocumentViewer({ officeData, watermarkText, readOnlyProtected }) {
+  const [parsed, setParsed] = useState(null);
+  const [parseError, setParseError] = useState("");
+  const [parsing, setParsing] = useState(true);
+  const [activeSheetIndex, setActiveSheetIndex] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    async function parseDocument() {
+      if (!officeData?.bytes) return;
+      setParsing(true);
+      setParseError("");
+      setParsed(null);
+      setActiveSheetIndex(0);
+      try {
+        if (officeData.mime === OFFICE_MIMES.WORD_MIME) {
+          const blocks = await parseDocxBytes(officeData.bytes);
+          if (active) setParsed({ kind: "docx", blocks });
+        } else if (officeData.mime === OFFICE_MIMES.PPT_MIME) {
+          const slides = await parsePptxBytes(officeData.bytes);
+          if (active) setParsed({ kind: "pptx", slides });
+        } else if (officeData.mime === OFFICE_MIMES.EXCEL_MIME) {
+          const sheets = await parseXlsxBytes(officeData.bytes);
+          if (active) setParsed({ kind: "xlsx", sheets });
+        }
+      } catch (err) {
+        if (active) setParseError(err?.message || "Unable to parse Office document preview.");
+      } finally {
+        if (active) setParsing(false);
+      }
+    }
+    parseDocument();
+    return () => {
+      active = false;
+    };
+  }, [officeData]);
+
+  const bodyContent = (
+    <div
+      style={{
+        position: "relative",
+        background: "#ffffff",
+        color: "#0f172a",
+        borderRadius: 10,
+        padding: 18,
+        maxHeight: "60vh",
+        overflowY: "auto",
+        touchAction: readOnlyProtected ? "pan-y" : "auto",
+      }}
+    >
+      {parsing && <p style={{ color: "#64748b", margin: 0 }}>Decoding document structure...</p>}
+      {parseError && (
+        <div className="alert alert-error">
+          <span>{parseError}</span>
+        </div>
+      )}
+
+      {!parsing && !parseError && parsed?.kind === "docx" && (
+        parsed.blocks.length === 0 ? (
+          <p style={{ color: "#64748b", margin: 0 }}>Document contains no readable text blocks.</p>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {parsed.blocks.map((block, idx) => {
+              if (block.type === "h1") {
+                return (
+                  <h3 key={idx} style={{ margin: "6px 0 2px", fontSize: "1.15rem", fontWeight: 700 }}>
+                    {renderTextRuns(block.runs)}
+                  </h3>
+                );
+              }
+              if (block.type === "h2") {
+                return (
+                  <h4 key={idx} style={{ margin: "4px 0 2px", fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
+                    {renderTextRuns(block.runs)}
+                  </h4>
+                );
+              }
+              if (block.type === "list") {
+                return (
+                  <div key={idx} style={{ paddingLeft: 16, fontSize: "0.9rem", lineHeight: 1.5 }}>
+                    &bull; {renderTextRuns(block.runs)}
+                  </div>
+                );
+              }
+              if (block.type === "table") {
+                return (
+                  <div key={idx} style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.84rem" }}>
+                      <tbody>
+                        {block.rows.map((row, rIdx) => (
+                          <tr key={rIdx}>
+                            {row.map((cell, cIdx) => (
+                              <td
+                                key={cIdx}
+                                style={{
+                                  border: "1px solid #cbd5e1",
+                                  padding: "6px 8px",
+                                  background: rIdx === 0 ? "#f8fafc" : "#ffffff",
+                                  fontWeight: rIdx === 0 ? 600 : 400,
+                                }}
+                              >
+                                {cell}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              }
+              return (
+                <p key={idx} style={{ margin: 0, fontSize: "0.9rem", lineHeight: 1.6 }}>
+                  {renderTextRuns(block.runs)}
+                </p>
+              );
+            })}
+          </div>
+        )
+      )}
+
+      {!parsing && !parseError && parsed?.kind === "pptx" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {parsed.slides.map((slide) => (
+            <div
+              key={slide.slideNumber}
+              style={{
+                border: "1px solid #cbd5e1",
+                borderRadius: 10,
+                padding: 14,
+                background: "#f8fafc",
+              }}
+            >
+              <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#4f46e5", marginBottom: 4 }}>
+                SLIDE {slide.slideNumber} OF {parsed.slides.length}
+              </div>
+              <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 6 }}>
+                {slide.title}
+              </div>
+              {slide.bullets.length > 0 && (
+                <ul style={{ margin: "0 0 6px", paddingLeft: 18, fontSize: "0.86rem", lineHeight: 1.55 }}>
+                  {slide.bullets.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              )}
+              {slide.notes.length > 0 && (
+                <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px dashed #cbd5e1", fontSize: "0.78rem", color: "#475569" }}>
+                  <strong>Speaker Notes:</strong> {slide.notes.join(" ")}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!parsing && !parseError && parsed?.kind === "xlsx" && (
+        <div>
+          {parsed.sheets.length > 1 && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+              {parsed.sheets.map((sh, idx) => (
+                <button
+                  key={sh.name}
+                  type="button"
+                  className={`btn btn-sm ${idx === activeSheetIndex ? "btn-primary" : "btn-secondary"}`}
+                  onClick={() => setActiveSheetIndex(idx)}
+                >
+                  {sh.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
+              <tbody>
+                {(parsed.sheets[activeSheetIndex]?.rows || []).map((row, rIdx) => (
+                  <tr key={rIdx}>
+                    {row.map((cell, cIdx) => (
+                      <td
+                        key={cIdx}
+                        style={{
+                          border: "1px solid #cbd5e1",
+                          padding: "5px 8px",
+                          background: rIdx === 0 ? "#f1f5f9" : "#ffffff",
+                          fontWeight: rIdx === 0 ? 600 : 400,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {readOnlyProtected && <WatermarkOverlay watermarkText={watermarkText} />}
+    </div>
+  );
+
+  if (!readOnlyProtected) {
+    return bodyContent;
+  }
+
+  const label =
+    officeData?.mime === OFFICE_MIMES.PPT_MIME
+      ? "View-Only Protected Presentation"
+      : officeData?.mime === OFFICE_MIMES.EXCEL_MIME
+        ? "View-Only Protected Spreadsheet"
+        : "View-Only Protected Word Document";
+
+  return (
+    <ProtectedViewOnlyShell label={label} watermarkText={watermarkText}>
+      {bodyContent}
     </ProtectedViewOnlyShell>
   );
 }
@@ -426,6 +807,7 @@ export default function DocumentViewerModal({
   const [blobUrl, setBlobUrl] = useState("");
   const [pdfBytes, setPdfBytes] = useState(null);
   const [imageData, setImageData] = useState(null);
+  const [officeData, setOfficeData] = useState(null);
   const [textContent, setTextContent] = useState("");
   const [contentType, setContentType] = useState("");
   const [loading, setLoading] = useState(true);
@@ -457,6 +839,7 @@ export default function DocumentViewerModal({
       setBlobUrl("");
       setPdfBytes(null);
       setImageData(null);
+      setOfficeData(null);
       try {
         const res = await fetch(viewEndpoint, {
           credentials: "include",
@@ -487,7 +870,7 @@ export default function DocumentViewerModal({
           }
 
           if (!active) return;
-          const safeMime = resolveSafeViewerMime(doc.mime_type);
+          const safeMime = resolveSafeViewerMime(doc.mime_type, doc.original_filename);
           setContentType(safeMime);
 
           if (safeMime.startsWith("text/") || safeMime.includes("json")) {
@@ -498,7 +881,11 @@ export default function DocumentViewerModal({
           return;
         }
 
-        const mime = res.headers.get("content-type") || doc.mime_type || "";
+        const headerMime = res.headers.get("content-type") || doc.mime_type || "";
+        const mime = resolveSafeViewerMime(
+          headerMime === "application/octet-stream" ? (doc.mime_type || headerMime) : headerMime,
+          doc.original_filename
+        );
         if (!active) return;
         setContentType(mime);
 
@@ -529,6 +916,7 @@ export default function DocumentViewerModal({
       setBlobUrl("");
       setPdfBytes(null);
       setImageData(null);
+      setOfficeData(null);
       return undefined;
     }
 
@@ -536,18 +924,28 @@ export default function DocumentViewerModal({
     if (!canDownload && mime.includes("pdf")) {
       setBlobUrl("");
       setImageData(null);
+      setOfficeData(null);
       setPdfBytes(rawMedia.bytes);
       return undefined;
     }
     if (!canDownload && mime.startsWith("image/")) {
       setBlobUrl("");
       setPdfBytes(null);
+      setOfficeData(null);
       setImageData(rawMedia);
+      return undefined;
+    }
+    if (isOfficeDocumentMime(mime)) {
+      setBlobUrl("");
+      setPdfBytes(null);
+      setImageData(null);
+      setOfficeData(rawMedia);
       return undefined;
     }
 
     setPdfBytes(null);
     setImageData(null);
+    setOfficeData(null);
     const url = URL.createObjectURL(new Blob([rawMedia.bytes], { type: mime }));
     setBlobUrl(url);
     return () => {
@@ -574,6 +972,7 @@ export default function DocumentViewerModal({
             setBlobUrl("");
             setPdfBytes(null);
             setImageData(null);
+            setOfficeData(null);
             setTextContent("");
             setError(
               status.expired
@@ -623,6 +1022,9 @@ export default function DocumentViewerModal({
 
   const isImage = contentType.startsWith("image/");
   const isPdf = contentType.includes("pdf");
+  const isVideo = contentType.startsWith("video/");
+  const isAudio = contentType.startsWith("audio/");
+  const isOffice = isOfficeDocumentMime(contentType);
   const isText = contentType.startsWith("text/") || contentType.includes("json");
   const viewerWatermark = `${user?.email || "TrustVault Viewer"} • ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
@@ -724,15 +1126,65 @@ export default function DocumentViewerModal({
             />
           )}
 
-          {!loading && !error && !isText && !isImage && !isPdf && (
-            <div className="alert alert-info">
-              <span>
-                Inline preview is not supported for MIME type <code>{contentType}</code>.{" "}
-                {canDownload
-                  ? "Use the Download button above to retrieve this file."
-                  : "Downloads are disabled by the owner's View-Only permission."}
-              </span>
+          {!loading && !error && isVideo && !canDownload && blobUrl && (
+            <ProtectedViewOnlyVideoViewer
+              mediaUrl={blobUrl}
+              watermarkText={viewerWatermark}
+            />
+          )}
+
+          {!loading && !error && isVideo && canDownload && blobUrl && (
+            <div style={{ textAlign: "center" }}>
+              <video
+                src={blobUrl}
+                controls
+                playsInline
+                style={{ width: "100%", maxHeight: "62vh", borderRadius: 12, background: "#020617" }}
+              />
             </div>
+          )}
+
+          {!loading && !error && isAudio && !canDownload && blobUrl && (
+            <ProtectedViewOnlyAudioViewer
+              mediaUrl={blobUrl}
+              title={doc.original_filename || doc.title}
+              watermarkText={viewerWatermark}
+            />
+          )}
+
+          {!loading && !error && isAudio && canDownload && blobUrl && (
+            <div style={{ padding: "18px 12px", background: "#f8fafc", borderRadius: 12 }}>
+              <audio src={blobUrl} controls style={{ width: "100%" }} />
+            </div>
+          )}
+
+          {!loading && !error && isOffice && officeData && (
+            <OfficeDocumentViewer
+              officeData={officeData}
+              watermarkText={viewerWatermark}
+              readOnlyProtected={!canDownload}
+            />
+          )}
+
+          {!loading && !error && !isText && !isImage && !isPdf && !isVideo && !isAudio && !isOffice && (
+            canDownload ? (
+              <div className="alert alert-info">
+                <span>
+                  Inline preview is not supported for MIME type <code>{contentType}</code>. Use the Download button above to retrieve this file.
+                </span>
+              </div>
+            ) : (
+              <ProtectedViewOnlyShell
+                label="View-Only Protected File"
+                watermarkText={viewerWatermark}
+              >
+                <div className="alert alert-info" style={{ margin: 0 }}>
+                  <span>
+                    Inline preview is not available for legacy/binary type <code>{contentType}</code> (for example legacy <code>.doc</code>/<code>.ppt</code>/<code>.xls</code>—re-save as <code>.docx</code>/<code>.pptx</code>/<code>.xlsx</code>/<code>.pdf</code> for zero-knowledge preview). Downloads remain disabled under View-Only permission.
+                  </span>
+                </div>
+              </ProtectedViewOnlyShell>
+            )
           )}
         </div>
       </div>

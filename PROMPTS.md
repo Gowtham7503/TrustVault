@@ -398,7 +398,7 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   4. **Separated Expired/Inactive Links**: Filtered the main Share via Link list in [ShareModal.jsx](frontend/src/components/ShareModal.jsx) to active links only and moved expired/revoked/exhausted links into a collapsible **Your Created Links** section.
 
 ### Prompt 59
-> *"add an trash bin there in the vault also we can add permanant delete the options section after that"*
+> *"add an trash bin there in the vault also we can add permanant delete the options section after that"*is 
 
 - **What we built**:
   1. **Trash Bin Lifecycle**: Added `trashed_at` on `Document` ([models.py](backend/app/models.py), [db_migrate.py](backend/app/db_migrate.py)), denied trashed access in [authz_service.py](backend/app/services/authz_service.py) & [shares.py](backend/app/routes/shares.py), excluded trashed files from [folders.py](backend/app/routes/folders.py) & [documents.py](backend/app/routes/documents.py), and added `/api/documents/trash`, `/api/documents/<id>/trash`, `/api/documents/<id>/restore`, and `DELETE /api/documents/trash` (Empty Trash).
@@ -442,6 +442,15 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 - **What we built**:
   1. **Bottom History Buttons & Dedicated History Modal**: Updated [ShareModal.jsx](frontend/src/components/ShareModal.jsx) to remove inline expanded link/share history from inside the **Share via Link** and **Share Directly by Email** sections, placing `Expired Links`, `Created Links`, and `Past Email Shares` action buttons at the bottom below **Share Directly by Email** that open a dedicated popup modal displaying full link/share metadata (`created_at`, `expires_at`, `revoked_at`, views used, permissions, and copy link actions).
+
+---
+
+### Prompt 65
+> *"the pdfs are still allowing user for screen shots. verify and check for everything type of data. photos is working now check for videos, pdfs, word documents, audio, ppts, etc.."*
+
+- **What we built**:
+  1. **Capture-Phase Multi-Touch, Scaled PDF Watermarks & Hold-to-View Lock**: Upgraded `ProtectedViewOnlyShell` and `WatermarkedPdfCanvasViewer` in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) with capture-phase `window` multi-touch listeners (`>= 2` fingers), `touchAction: "pan-y"`, transform-reset resolution-scaled canvas watermarks, and an optional **Hold-to-View** lock toggle across all View-Only documents.
+  2. **Protected Preview Support for Video, Audio, Word, PowerPoint, Excel & Text**: Added `video/` and `audio/` inline MIME allowances plus `resolve_non_e2ee_view_mime` in [storage_service.py](backend/app/services/storage_service.py), [documents.py](backend/app/routes/documents.py), [shares.py](backend/app/routes/shares.py), extension-aware MIME resolution in [e2ee.js](frontend/src/utils/e2ee.js), zero-knowledge client-side OOXML parsing (`.docx`, `.pptx`, `.xlsx`) via `jszip` in [officePreview.js](frontend/src/utils/officePreview.js), and watermarked/curtained View-Only viewers for video, audio, Word, PPTX, Excel, and text files.
 
 ---
 

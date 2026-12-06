@@ -23,7 +23,7 @@ from ..services.storage_service import (
     StorageQuotaExceededError,
     build_stored_file_response,
     duplicate_stored_file,
-    is_safe_inline_mime,
+    resolve_non_e2ee_view_mime,
 )
 
 shares_bp = Blueprint("shares", __name__)
@@ -730,7 +730,7 @@ def view_via_share_token(share_token: str):
     served_mime = (
         "application/octet-stream"
         if doc.is_e2ee
-        else (doc.mime_type if is_safe_inline_mime(doc.mime_type) else "text/plain; charset=utf-8")
+        else resolve_non_e2ee_view_mime(doc.mime_type)
     )
     resp = build_stored_file_response(
         doc.storage_filename,

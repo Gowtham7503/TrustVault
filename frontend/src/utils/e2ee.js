@@ -547,8 +547,40 @@ export async function decryptFileBytes(cipherBuffer, ivB64, dekBytes, expectedSh
   return plainBuffer;
 }
 
-export function resolveSafeViewerMime(mimeType) {
-  const lowered = (mimeType || "").toLowerCase();
+const EXTENSION_MIME_FALLBACKS = {
+  pdf: "application/pdf",
+  json: "application/json",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  bmp: "image/bmp",
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  ogv: "video/ogg",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  flac: "audio/flac",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  doc: "application/msword",
+  ppt: "application/vnd.ms-powerpoint",
+  xls: "application/vnd.ms-excel",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  txt: "text/plain",
+  md: "text/markdown",
+};
+
+export function resolveSafeViewerMime(mimeType, filename = "") {
+  const lowered = (mimeType || "").split(";")[0].trim().toLowerCase();
   if (
     lowered === "text/html" ||
     lowered === "application/xhtml+xml" ||
@@ -556,11 +588,30 @@ export function resolveSafeViewerMime(mimeType) {
   ) {
     return "text/plain; charset=utf-8";
   }
-  if (lowered === "application/pdf" || lowered === "application/json") {
+  if (lowered === "application/pdf" || lowered === "application/x-pdf") {
+    return "application/pdf";
+  }
+  if (lowered === "application/json") {
+    return "application/json";
+  }
+  if (
+    lowered.startsWith("image/") ||
+    lowered.startsWith("text/") ||
+    lowered.startsWith("video/") ||
+    lowered.startsWith("audio/") ||
+    lowered === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    lowered === "application/vnd.openxmlformats-officedocument.presentationml.presentation" ||
+    lowered === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+    lowered === "application/msword" ||
+    lowered === "application/vnd.ms-powerpoint" ||
+    lowered === "application/vnd.ms-excel"
+  ) {
     return lowered;
   }
-  if (lowered.startsWith("image/") || lowered.startsWith("text/")) {
-    return mimeType;
+
+  const ext = ((filename || "").split(".").pop() || "").toLowerCase();
+  if (ext && EXTENSION_MIME_FALLBACKS[ext]) {
+    return EXTENSION_MIME_FALLBACKS[ext];
   }
   return "application/octet-stream";
 }

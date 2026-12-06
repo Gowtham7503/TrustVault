@@ -12,10 +12,31 @@ from sqlalchemy import func
 from werkzeug.utils import secure_filename
 from ..extensions import db
 
-ALLOWED_INLINE_MIME_PREFIXES = ("image/", "text/")
+ALLOWED_INLINE_MIME_PREFIXES = ("image/", "text/", "video/", "audio/")
 ALLOWED_INLINE_MIMES = {
     "application/pdf",
     "application/json",
+}
+_EXTRA_EXTENSION_MIMES = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".doc": "application/msword",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".xls": "application/vnd.ms-excel",
+    ".webp": "image/webp",
+    ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".flac": "audio/flac",
+    ".ogg": "audio/ogg",
+    ".wav": "audio/wav",
+    ".mp3": "audio/mpeg",
+    ".mp4": "video/mp4",
+    ".m4v": "video/mp4",
+    ".mov": "video/quicktime",
+    ".webm": "video/webm",
+    ".csv": "text/csv",
+    ".md": "text/markdown",
 }
 SUPABASE_STORAGE_PREFIX = "supabase://"
 
@@ -105,6 +126,9 @@ _SAFE_MIME_RE = re.compile(r"^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$", re.IGNORE
 
 
 def infer_mime_type(filename: str, provided_mime: str) -> str:
+    ext = os.path.splitext((filename or "").strip())[1].lower()
+    if ext in _EXTRA_EXTENSION_MIMES:
+        return _EXTRA_EXTENSION_MIMES[ext]
     guessed, _ = mimetypes.guess_type(filename)
     if guessed:
         return guessed
@@ -116,12 +140,22 @@ def infer_mime_type(filename: str, provided_mime: str) -> str:
 
 def is_safe_inline_mime(mime_type: str) -> bool:
     # Prevent stored XSS via SVG or HTML rendered inline
-    lowered = (mime_type or "").lower()
+    lowered = (mime_type or "").split(";", 1)[0].strip().lower()
     if lowered in ("text/html", "application/xhtml+xml", "image/svg+xml"):
         return False
     if lowered in ALLOWED_INLINE_MIMES:
         return True
     return any(lowered.startswith(prefix) for prefix in ALLOWED_INLINE_MIME_PREFIXES)
+
+
+def resolve_non_e2ee_view_mime(mime_type: Optional[str]) -> str:
+    """Return a safe Content-Type for unencrypted /view responses without mislabeling binary formats as text."""
+    lowered = (mime_type or "").split(";", 1)[0].strip().lower()
+    if is_safe_inline_mime(lowered):
+        return mime_type or lowered
+    if lowered in ("text/html", "application/xhtml+xml", "image/svg+xml") or lowered.startswith("text/"):
+        return "text/plain; charset=utf-8"
+    return "application/octet-stream"
 
 
 def _read_bounded_file(file_storage, max_file_bytes: int) -> Tuple[bytes, int, str]:
