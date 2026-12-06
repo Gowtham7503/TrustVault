@@ -675,6 +675,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Dismiss Zoom When Tapping Outside the Actual Photo (`DocumentViewerModal.jsx`)**: Accounted for letterboxing inside full-screen image elements and now compare touch coordinates with the photo's visible bounds. Tapping the photo toggles zoom; tapping anywhere outside the photo closes the overlay.
 
+### Prompt 98
+> *"in mobile view make that top navigation bar go behind the overlay tab and blurred as other."*
+
+- **What we built**:
+  - **Layer Mobile Top Bar Behind Viewer Overlay (`app.css`)**: Removed the top bar's elevated stacking order on mobile so document viewer backdrops cover and blur it; the higher drawer layers still keep mobile navigation accessible.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
