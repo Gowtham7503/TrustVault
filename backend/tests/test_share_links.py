@@ -351,6 +351,51 @@ def test_opening_shared_file_clears_unread_notification_automatically(app):
     assert bob.get("/api/notifications").get_json()["unread_count"] == 0
 
 
+def test_saving_download_and_view_links_of_same_file_into_two_folders(app):
+    alice, _ = register_user(app, "alice-twofold@example.com", full_name="Alice TwoFold")
+    bob, _ = register_user(app, "bob-twofold@example.com", full_name="Bob TwoFold")
+
+    up = _upload(alice, filename="pic.png", content=b"PNG_IMAGE_BYTES", title="Shared Picture")
+    assert up.status_code == 201
+    doc_id = up.get_json()["document"]["id"]
+
+    # Create two separate share links for the same picture with different permissions
+    dl_link = alice.post(f"/api/documents/{doc_id}/links", json={"permission": "download", "label": "DL"})
+    view_link = alice.post(f"/api/documents/{doc_id}/links", json={"permission": "view", "label": "View"})
+    assert dl_link.status_code == 201
+    assert view_link.status_code == 201
+    dl_token = dl_link.get_json()["link"]["link_token"]
+    view_token = view_link.get_json()["link"]["link_token"]
+
+    # Bob creates two folders in his Vault and saves the download copy in Folder A and view-only shortcut in Folder B
+    fa = bob.post("/api/folders", json={"name": "View And Download"})
+    fb = bob.post("/api/folders", json={"name": "View Only"})
+    assert fa.status_code == 201
+    assert fb.status_code == 201
+    fa_id = fa.get_json()["folder"]["id"]
+    fb_id = fb.get_json()["folder"]["id"]
+
+    s1 = bob.post(f"/api/shares/{dl_token}/save-to-vault", json={"folder_id": fa_id})
+    s2 = bob.post(f"/api/shares/{view_token}/save-to-vault", json={"folder_id": fb_id})
+    assert s1.status_code == 201
+    assert s2.status_code == 201
+
+    # Browsing root vault and both folders must succeed without AttributeError 500
+    root_vault = bob.get("/api/folders/vault")
+    assert root_vault.status_code == 200
+    assert len(root_vault.get_json()["all_shared_vault_items"]) == 1
+    assert root_vault.get_json()["all_shared_vault_items"][0]["permission"] == "view"
+
+    folder_a = bob.get("/api/folders/vault/View%20And%20Download")
+    assert folder_a.status_code == 200
+    assert any(d["title"] == "Shared Picture" for d in folder_a.get_json()["documents"])
+
+    folder_b = bob.get("/api/folders/vault/View%20Only")
+    assert folder_b.status_code == 200
+    assert any(sc["title"] == "Shared Picture" and sc["permission"] == "view" for sc in folder_b.get_json()["shared_vault_items"])
+
+
+
 
 
 

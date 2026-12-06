@@ -528,6 +528,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 75
+> *"i have seen an intresting bug that the vault is crashed when i added two different permission containing folders i.e view and download also view only of same picture. now it showing the Request failed. check it"*
+
+- **What we built**:
+  1. **Fixed `DocumentShareLink.is_active` Vault 500 Crash**: `VaultSavedShare` lookups in [folders.py](backend/app/routes/folders.py) accessed `link.is_active` when listing pinned View-Only share links (`elif link and link.is_active:`), while `DocumentShareLink` in [models.py](backend/app/models.py) only computed `is_active` inside `to_dict()` without an `@property def is_active`. Added `@property def is_active` to both `DocumentShare` and `DocumentShareLink` in [models.py](backend/app/models.py), simplified [folders.py](backend/app/routes/folders.py) to use `share.is_active`, and added `test_saving_download_and_view_links_of_same_file_into_two_folders` in [test_share_links.py](backend/tests/test_share_links.py).
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`

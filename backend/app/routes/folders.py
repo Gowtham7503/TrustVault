@@ -132,13 +132,7 @@ def _browse_folder_response(user, current_folder):
             continue
         share = item.share
         link = item.share_link
-        if (
-            share
-            and share.revoked_at is None
-            and not share.is_expired
-            and not share.is_view_limit_reached
-            and share.shared_with_user_id == user.id
-        ):
+        if share and share.is_active and share.shared_with_user_id == user.id:
             payload = doc.to_dict()
             payload.pop("owner_wrapped_dek", None)
             payload.update(

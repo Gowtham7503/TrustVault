@@ -266,6 +266,10 @@ class DocumentShare(db.Model):
     def is_view_limit_reached(self) -> bool:
         return self.max_views is not None and (self.view_count or 0) >= self.max_views
 
+    @property
+    def is_active(self) -> bool:
+        return self.revoked_at is None and not self.is_expired and not self.is_view_limit_reached
+
     def to_dict(self) -> dict:
         expired = self.is_expired
         exhausted = self.is_view_limit_reached
@@ -342,6 +346,10 @@ class DocumentShareLink(db.Model):
     @property
     def is_view_limit_reached(self) -> bool:
         return self.max_views is not None and (self.view_count or 0) >= self.max_views
+
+    @property
+    def is_active(self) -> bool:
+        return self.revoked_at is None and not self.is_expired and not self.is_view_limit_reached
 
     def to_dict(self) -> dict:
         expired = self.is_expired
