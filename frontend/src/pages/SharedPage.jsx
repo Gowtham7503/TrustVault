@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Download, Eye, FileText, FolderPlus, KeyRound, Lock, X } from "lucide-react";
+import { Download, Eye, FileText, FolderPlus, Info, KeyRound, Lock, X } from "lucide-react";
 import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
+import FilePropertiesModal from "../components/FilePropertiesModal";
+import { formatBytes, truncateDisplayName } from "../utils/formatters";
 import { subscribeLivePolling } from "../utils/liveSync";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -12,12 +14,6 @@ import {
   verifyDocumentAccessKey,
   wrapDekForOwnerCopy,
 } from "../utils/e2ee";
-
-function formatBytes(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 export default function SharedPage() {
   const { user, privateKey } = useAuth();
@@ -30,6 +26,7 @@ export default function SharedPage() {
   const [notice, setNotice] = useState("");
   const [savingId, setSavingId] = useState("");
   const [viewerItem, setViewerItem] = useState(null);
+  const [propertiesDoc, setPropertiesDoc] = useState(null);
   const [docKeys, setDocKeys] = useState({});
   const [keyPrompt, setKeyPrompt] = useState(null);
   const [typedKey, setTypedKey] = useState("");
@@ -206,7 +203,7 @@ export default function SharedPage() {
                 style={isHighlighted ? { borderColor: "#4b50ff", boxShadow: "0 0 0 2px #e0e7ff" } : undefined}
               >
                 <div className="doc-card-top">
-                  <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                  <div style={{ display: "flex", gap: 12, alignItems: "flex-start", minWidth: 0, flex: 1 }}>
                     <div
                       className={`doc-folder-badge ${
                         canDownload ? "doc-folder-badge--green" : "doc-folder-badge--blue"
@@ -214,9 +211,15 @@ export default function SharedPage() {
                     >
                       <FileText size={20} />
                     </div>
-                    <div>
-                      <h3 className="doc-title">{doc.title}</h3>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <h3 className="doc-title" title={doc.title}>
+                        {truncateDisplayName(doc.title, 30)}
+                      </h3>
                       <div className="doc-meta">
+                        <span title={doc.original_filename}>
+                          {truncateDisplayName(doc.original_filename, 26)}
+                        </span>
+                        <span>&bull;</span>
                         <span>Owner: {doc.owner_name || doc.owner_email}</span>
                         <span>&bull;</span>
                         <span>{formatBytes(doc.size_bytes)}</span>
@@ -260,6 +263,15 @@ export default function SharedPage() {
                     {savingId === doc.id ? "Saving..." : "Add to My Vault"}
                   </button>
 
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setPropertiesDoc(doc)}
+                  >
+                    <Info size={14} />
+                    Properties
+                  </button>
+
                   {canDownload ? (
                     <button
                       type="button"
@@ -298,7 +310,11 @@ export default function SharedPage() {
             <form onSubmit={handleVerifySharedKey}>
               <div className="modal-body">
                 <p style={{ margin: "0 0 12px", fontSize: "0.84rem", color: "#475569" }}>
-                  Enter the Share Access Key provided for <strong>{keyPrompt.doc.title}</strong> to open it directly.
+                  Enter the Share Access Key provided for{" "}
+                  <strong title={keyPrompt.doc.title}>
+                    {truncateDisplayName(keyPrompt.doc.title, 32)}
+                  </strong>{" "}
+                  to open it directly.
                 </p>
                 {keyError && (
                   <div className="alert alert-error" style={{ marginBottom: 12 }}>
@@ -349,6 +365,13 @@ export default function SharedPage() {
             setViewerItem(null);
             load(true);
           }}
+        />
+      )}
+      {propertiesDoc && (
+        <FilePropertiesModal
+          doc={propertiesDoc}
+          locationLabel="Shared With Me"
+          onClose={() => setPropertiesDoc(null)}
         />
       )}
     </AppShell>

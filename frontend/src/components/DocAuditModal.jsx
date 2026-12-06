@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ShieldCheck, X } from "lucide-react";
 import { api } from "../api/client";
+import { truncateDisplayName } from "../utils/formatters";
 import { subscribeLivePolling } from "../utils/liveSync";
 
 export default function DocAuditModal({ doc, onClose }) {
@@ -32,10 +33,12 @@ export default function DocAuditModal({ doc, onClose }) {
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal-panel modal-panel--wide">
         <div className="modal-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <ShieldCheck size={20} color="#4b50ff" />
-            <div>
-              <h2 className="modal-title">Document Audit Trail — {doc.title}</h2>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
+            <ShieldCheck size={20} color="#4b50ff" style={{ flexShrink: 0 }} />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h2 className="modal-title viewer-title-truncate" title={doc.title}>
+                Document Audit Trail — {truncateDisplayName(doc.title, 32)}
+              </h2>
               <div style={{ fontSize: "0.76rem", color: "#64748b" }}>
                 Append-only cryptographic ledger for document <code>{doc.id}</code>
               </div>

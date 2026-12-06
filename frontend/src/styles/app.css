@@ -1405,7 +1405,9 @@
   font-size: 1.02rem;
   font-weight: 700;
   margin: 0 0 3px;
-  word-break: break-word;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .doc-meta {
@@ -2117,11 +2119,17 @@
 .fm-item-name {
   font-weight: 700;
   font-size: 0.88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fm-item-sub {
   font-size: 0.74rem;
   color: var(--ink-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fm-row-actions {
@@ -2431,4 +2439,44 @@
   flex: 1;
   accent-color: var(--hero-indigo);
   cursor: pointer;
+}
+
+/* File Properties Modal */
+.props-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.props-row {
+  display: grid;
+  grid-template-columns: 155px 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 8px 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.props-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-600);
+}
+
+.props-value {
+  font-size: 0.82rem;
+  color: var(--ink-900);
+  word-break: break-word;
+}
+
+@media (max-width: 540px) {
+  .props-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
 }

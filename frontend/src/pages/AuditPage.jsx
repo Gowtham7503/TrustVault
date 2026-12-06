@@ -3,6 +3,7 @@ import { CheckCircle2, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react"
 import { api } from "../api/client";
 import AppShell from "../components/AppShell";
 import { useAuth } from "../context/AuthContext";
+import { truncateDisplayName } from "../utils/formatters";
 import { subscribeLivePolling } from "../utils/liveSync";
 
 const ACTIONS = [
@@ -219,7 +220,9 @@ export default function AuditPage() {
                     <td>
                       {entry.document_title ? (
                         <div>
-                          <strong>{entry.document_title}</strong>
+                          <strong title={entry.document_title}>
+                            {truncateDisplayName(entry.document_title, 32)}
+                          </strong>
                           <div className="mono-id" style={{ marginTop: 3 }}>
                             {entry.document_id}
                           </div>

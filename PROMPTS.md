@@ -606,6 +606,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Truncated File Names in Document Viewer (`DocumentViewerModal.jsx`, `app.css`)**: Added `truncateDisplayName` in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) (and `.viewer-title-truncate` / `.viewer-filename-truncate` single-line ellipsis styling in [app.css](frontend/src/styles/app.css)) so long document titles (> 38 chars), filenames (> 34 chars), audio preview labels (> 36 chars), and zoomed lightbox titles shorten cleanly with `...` while keeping the full name available on hover via `title`.
 
+### Prompt 87
+> *"do this to the files in the vault too.. not only vault everywhere. also keep an option of properites will tell details about the file. including the date of upload, file type, file full name, space it takes, extension it has and many other. keep this audit details seperate with this don't mix."*
+
+- **What we built**:
+  1. **Universal Filename Truncation (`formatters.js`, `VaultPage.jsx`, `SharedPage.jsx`, `ShareLinkPage.jsx`, `AuditPage.jsx`, `DocAuditModal.jsx`, `ShareModal.jsx`, `app.css`)**: Extracted shared `truncateDisplayName`, `formatBytes`, `getFileExtension`, and `describeFileType` helpers into [formatters.js](frontend/src/utils/formatters.js) and applied `...` truncation plus `title` hover tooltips across Vault list/grid/sidebar/trash/shortcut/clipboard/move-modal rows, Shared With Me, Shared Links, Audit Trail, Share Modal, and Document Viewer.
+  2. **Dedicated File Properties Modal (`FilePropertiesModal.jsx`)**: Built [FilePropertiesModal.jsx](frontend/src/components/FilePropertiesModal.jsx) completely separate from [DocAuditModal.jsx](frontend/src/components/DocAuditModal.jsx), displaying display title, full file name, file extension, friendly file type + MIME type, space used (`bytes` + formatted size), folder/location, upload date, last updated date, owner, access status, encryption mode, active/trash status, SHA-256 checksum, and document ID. Added **Properties** actions to the Vault file context menu, Vault Trash/Shortcut rows, Document Viewer header, Shared With Me cards, and Share Link page.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

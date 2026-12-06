@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { Download, Eye, FolderPlus, KeyRound, Lock, ShieldAlert } from "lucide-react";
+import { Download, Eye, FolderPlus, Info, KeyRound, Lock, ShieldAlert } from "lucide-react";
 import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
+import FilePropertiesModal from "../components/FilePropertiesModal";
 import { useAuth } from "../context/AuthContext";
+import { truncateDisplayName } from "../utils/formatters";
 import { subscribeLivePolling } from "../utils/liveSync";
 import {
   downloadSecureDocument,
@@ -27,6 +29,7 @@ export default function ShareLinkPage() {
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [typedAccessKey, setTypedAccessKey] = useState("");
   const [verifiedAccessKey, setVerifiedAccessKey] = useState("");
   const [verifyingKey, setVerifyingKey] = useState(false);
@@ -197,12 +200,16 @@ export default function ShareLinkPage() {
       {doc && needsAccessKey && (
         <div className="doc-card" style={{ maxWidth: 560 }}>
           <div className="doc-card-top">
-            <div>
-              <h2 className="doc-title">{doc.title}</h2>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h2 className="doc-title" title={doc.title}>
+                {truncateDisplayName(doc.title, 34)}
+              </h2>
               <div className="doc-meta">
                 <span>Owner: {doc.owner_email}</span>
                 <span>&bull;</span>
-                <span>{doc.original_filename}</span>
+                <span title={doc.original_filename}>
+                  {truncateDisplayName(doc.original_filename, 30)}
+                </span>
               </div>
             </div>
             <span className={`badge ${canDownload ? "badge-download" : "badge-view"}`}>
@@ -246,12 +253,16 @@ export default function ShareLinkPage() {
       {doc && !needsAccessKey && (
         <div className="doc-card" style={{ maxWidth: 560 }}>
           <div className="doc-card-top">
-            <div>
-              <h2 className="doc-title">{doc.title}</h2>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h2 className="doc-title" title={doc.title}>
+                {truncateDisplayName(doc.title, 34)}
+              </h2>
               <div className="doc-meta">
                 <span>Owner: {doc.owner_email}</span>
                 <span>&bull;</span>
-                <span>{doc.original_filename}</span>
+                <span title={doc.original_filename}>
+                  {truncateDisplayName(doc.original_filename, 30)}
+                </span>
               </div>
             </div>
             <span className={`badge ${canDownload ? "badge-download" : "badge-view"}`}>
@@ -276,6 +287,14 @@ export default function ShareLinkPage() {
             >
               <FolderPlus size={14} />
               {savingToVault ? "Saving..." : "Add to My Vault"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setPropertiesOpen(true)}
+            >
+              <Info size={14} />
+              Properties
             </button>
             {canDownload ? (
               <button
@@ -305,6 +324,13 @@ export default function ShareLinkPage() {
           shareToken={token}
           linkSecret={effectiveSecret}
           onClose={() => setViewerOpen(false)}
+        />
+      )}
+      {propertiesOpen && doc && (
+        <FilePropertiesModal
+          doc={doc}
+          locationLabel="Shared Link"
+          onClose={() => setPropertiesOpen(false)}
         />
       )}
     </AppShell>

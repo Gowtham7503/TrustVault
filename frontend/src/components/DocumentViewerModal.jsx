@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Download, Lock, Maximize2, Minimize2, ShieldCheck, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Download, Info, Lock, Maximize2, Minimize2, ShieldCheck, X, ZoomIn, ZoomOut } from "lucide-react";
 import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import FilePropertiesModal from "./FilePropertiesModal";
+import { truncateDisplayName } from "../utils/formatters";
 import {
   decryptFileBytes,
   downloadSecureDocument,
@@ -28,12 +30,6 @@ function escapeXml(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
-}
-
-function truncateDisplayName(value, maxLen = 36) {
-  const str = String(value || "");
-  if (str.length <= maxLen) return str;
-  return `${str.slice(0, maxLen).trimEnd()}...`;
 }
 
 function buildWatermarkSvgDataUrl(watermarkText, color = "rgba(15, 23, 42, 0.14)") {
@@ -302,6 +298,13 @@ function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, minimal
         >
           Forensically watermarked for your account. Copy, print, app-switch &amp; multi-touch gestures are blocked; OS hardware screenshot buttons remain controlled by your device.
         </div>
+      )}
+      {propertiesOpen && (
+        <FilePropertiesModal
+          doc={doc}
+          locationLabel={permission === "owner" ? "My Vault" : "Shared Access"}
+          onClose={() => setPropertiesOpen(false)}
+        />
       )}
     </div>
   );
@@ -928,6 +931,7 @@ export default function DocumentViewerModal({
   const [downloading, setDownloading] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [error, setError] = useState("");
 
   const openLightbox = () => {
@@ -1415,6 +1419,15 @@ export default function DocumentViewerModal({
                 {lightboxOpen ? "Exit Zoom" : "Fit Screen"}
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setPropertiesOpen(true)}
+              title="View file properties"
+            >
+              <Info size={14} />
+              Properties
+            </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
               <X size={16} />
             </button>
@@ -1501,6 +1514,13 @@ export default function DocumentViewerModal({
             {renderFilePreview({ inLightbox: true })}
           </div>
         </div>
+      )}
+      {propertiesOpen && (
+        <FilePropertiesModal
+          doc={doc}
+          locationLabel={permission === "owner" ? "My Vault" : "Shared Access"}
+          onClose={() => setPropertiesOpen(false)}
+        />
       )}
     </div>
   );

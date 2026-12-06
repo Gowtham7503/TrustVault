@@ -17,6 +17,7 @@ import {
   FolderOpen,
   FolderPlus,
   HardDrive,
+  Info,
   LayoutGrid,
   List,
   Lock,
@@ -40,16 +41,12 @@ import {
 import AppShell from "../components/AppShell";
 import DocAuditModal from "../components/DocAuditModal";
 import DocumentViewerModal from "../components/DocumentViewerModal";
+import FilePropertiesModal from "../components/FilePropertiesModal";
 import ShareModal from "../components/ShareModal";
+import { formatBytes, truncateDisplayName } from "../utils/formatters";
 import { subscribeLivePolling } from "../utils/liveSync";
 
 const FOLDER_ACCENTS = ["amber", "blue", "green", "magenta"];
-
-function formatBytes(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 function HierarchyTreeBranch({
   folders,
@@ -147,7 +144,7 @@ function HierarchyTreeBranch({
               title={`${doc.title} (${doc.original_filename}) — Double-click to preview`}
             >
               <FileText size={14} />
-              <span className="fm-tree-label">{doc.title}</span>
+              <span className="fm-tree-label">{truncateDisplayName(doc.title, 24)}</span>
             </button>
           </div>
         );
@@ -216,6 +213,7 @@ export default function VaultPage({ trashMode = false }) {
   const [shareDoc, setShareDoc] = useState(null);
   const [viewerDoc, setViewerDoc] = useState(null);
   const [auditDoc, setAuditDoc] = useState(null);
+  const [propertiesDoc, setPropertiesDoc] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
 
   const fileInputRef = useRef(null);
@@ -241,7 +239,7 @@ export default function VaultPage({ trashMode = false }) {
     e.stopPropagation();
     setSelectedItem({ type, item });
     const menuWidth = 210;
-    const menuHeight = type === "folder" ? 150 : 340;
+    const menuHeight = type === "folder" ? 150 : 380;
     const x = Math.min(e.clientX, window.innerWidth - menuWidth - 12);
     const y = Math.min(e.clientY, window.innerHeight - menuHeight - 12);
     setContextMenu({ x: Math.max(12, x), y: Math.max(12, y), type, item });
@@ -749,6 +747,7 @@ export default function VaultPage({ trashMode = false }) {
         shareDoc ||
         viewerDoc ||
         auditDoc ||
+        propertiesDoc ||
         contextMenu
     );
     if (anyModalOpen) return undefined;
@@ -821,6 +820,7 @@ export default function VaultPage({ trashMode = false }) {
     shareDoc,
     viewerDoc,
     auditDoc,
+    propertiesDoc,
     contextMenu,
     selectedItem,
     clipboardItem,
@@ -958,7 +958,10 @@ export default function VaultPage({ trashMode = false }) {
             <div className="drive-clipboard-pill" onClick={(e) => e.stopPropagation()}>
               {clipboardItem.mode === "cut" ? <Scissors size={13} /> : <Copy size={13} />}
               <span>
-                {clipboardItem.mode === "cut" ? "Cut:" : "Copied:"} <strong>{clipboardItem.doc.title}</strong>
+                {clipboardItem.mode === "cut" ? "Cut:" : "Copied:"}{" "}
+                <strong title={clipboardItem.doc.title}>
+                  {truncateDisplayName(clipboardItem.doc.title, 24)}
+                </strong>
               </span>
               <button
                 type="button"
@@ -1027,9 +1030,13 @@ export default function VaultPage({ trashMode = false }) {
                           <span className="fm-mini-icon fm-mini-icon--file">
                             <FileText size={15} />
                           </span>
-                          <div>
-                            <div className="fm-item-name">{doc.title}</div>
-                            <div className="fm-item-sub">{doc.original_filename}</div>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="fm-item-name" title={doc.title}>
+                              {truncateDisplayName(doc.title, 34)}
+                            </div>
+                            <div className="fm-item-sub" title={doc.original_filename}>
+                              {truncateDisplayName(doc.original_filename, 32)}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -1041,6 +1048,15 @@ export default function VaultPage({ trashMode = false }) {
                       </td>
                       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                         <div style={{ display: "inline-flex", gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setPropertiesDoc(doc)}
+                            title="File properties"
+                          >
+                            <Info size={13} />
+                            Properties
+                          </button>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -1159,10 +1175,12 @@ export default function VaultPage({ trashMode = false }) {
                           <span className="fm-mini-icon fm-mini-icon--file">
                             <FileText size={15} />
                           </span>
-                          <div>
-                            <div className="fm-item-name">{doc.title}</div>
-                            <div className="fm-item-sub">
-                              {doc.original_filename}
+                          <div style={{ minWidth: 0 }}>
+                            <div className="fm-item-name" title={doc.title}>
+                              {truncateDisplayName(doc.title, 34)}
+                            </div>
+                            <div className="fm-item-sub" title={doc.original_filename}>
+                              {truncateDisplayName(doc.original_filename, 32)}
                               {isGlobalSearch && doc.searchPath ? ` • ${doc.searchPath}` : ""}
                             </div>
                           </div>
@@ -1218,10 +1236,12 @@ export default function VaultPage({ trashMode = false }) {
                         <span className="fm-mini-icon fm-mini-icon--file">
                           <FileText size={15} />
                         </span>
-                        <div>
-                          <div className="fm-item-name">{doc.title}</div>
-                          <div className="fm-item-sub">
-                            {doc.original_filename} &bull; Shared by {doc.owner_email}
+                        <div style={{ minWidth: 0 }}>
+                          <div className="fm-item-name" title={doc.title}>
+                            {truncateDisplayName(doc.title, 34)}
+                          </div>
+                          <div className="fm-item-sub" title={doc.original_filename}>
+                            {truncateDisplayName(doc.original_filename, 28)} &bull; Shared by {doc.owner_email}
                           </div>
                         </div>
                       </div>
@@ -1235,18 +1255,31 @@ export default function VaultPage({ trashMode = false }) {
                     <td style={{ color: "#64748b", whiteSpace: "nowrap" }}>
                       {new Date(doc.created_at).toLocaleDateString()}
                     </td>
-                    <td style={{ textAlign: "right" }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRemoveShortcut(doc);
-                        }}
-                        title="Remove shortcut from Vault"
-                      >
-                        <X size={14} />
-                      </button>
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      <div style={{ display: "inline-flex", gap: 4 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPropertiesDoc(doc);
+                          }}
+                          title="File properties"
+                        >
+                          <Info size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveShortcut(doc);
+                          }}
+                          title="Remove shortcut from Vault"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                   );
@@ -1308,14 +1341,18 @@ export default function VaultPage({ trashMode = false }) {
                     onContextMenu={(e) => openContextMenu(e, "file", doc)}
                   >
                     <div className="doc-card-top">
-                      <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                      <div style={{ display: "flex", gap: 12, alignItems: "flex-start", minWidth: 0, flex: 1 }}>
                         <div className="doc-folder-badge doc-folder-badge--blue">
                           <FileText size={20} />
                         </div>
-                        <div>
-                          <h3 className="doc-title">{doc.title}</h3>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <h3 className="doc-title" title={doc.title}>
+                            {truncateDisplayName(doc.title, 26)}
+                          </h3>
                           <div className="doc-meta">
-                            <span>{doc.original_filename}</span>
+                            <span title={doc.original_filename}>
+                              {truncateDisplayName(doc.original_filename, 24)}
+                            </span>
                             <span>&bull;</span>
                             <span>{formatBytes(doc.size_bytes)}</span>
                           </div>
@@ -1344,12 +1381,14 @@ export default function VaultPage({ trashMode = false }) {
                     onDoubleClick={() => setViewerDoc(doc)}
                   >
                     <div className="doc-card-top">
-                      <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                      <div style={{ display: "flex", gap: 12, alignItems: "flex-start", minWidth: 0, flex: 1 }}>
                         <div className="doc-folder-badge doc-folder-badge--blue">
                           <FileText size={20} />
                         </div>
-                        <div>
-                          <h3 className="doc-title">{doc.title}</h3>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <h3 className="doc-title" title={doc.title}>
+                            {truncateDisplayName(doc.title, 26)}
+                          </h3>
                           <div className="doc-meta">
                             <span>Shared by {doc.owner_email}</span>
                             <span>&bull;</span>
@@ -1387,10 +1426,17 @@ export default function VaultPage({ trashMode = false }) {
           {selectedItem && (
             <>
               <ChevronRight size={14} color="#94a3b8" />
-              <span className="drive-bottom-selected">
+              <span
+                className="drive-bottom-selected"
+                title={
+                  selectedItem.type === "folder"
+                    ? selectedItem.item.name
+                    : selectedItem.item.title
+                }
+              >
                 {selectedItem.type === "folder"
                   ? selectedItem.item.name
-                  : selectedItem.item.title}
+                  : truncateDisplayName(selectedItem.item.title, 32)}
               </span>
             </>
           )}
@@ -1580,7 +1626,9 @@ export default function VaultPage({ trashMode = false }) {
         <div className="modal-backdrop" role="dialog" aria-modal="true">
           <div className="modal-panel" style={{ maxWidth: 440 }}>
             <div className="modal-header">
-              <h2 className="modal-title">Move &ldquo;{moveDoc.title}&rdquo;</h2>
+              <h2 className="modal-title viewer-title-truncate" title={moveDoc.title}>
+                Move &ldquo;{truncateDisplayName(moveDoc.title, 30)}&rdquo;
+              </h2>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -1644,6 +1692,18 @@ export default function VaultPage({ trashMode = false }) {
 
       {auditDoc && (
         <DocAuditModal doc={auditDoc} onClose={() => setAuditDoc(null)} />
+      )}
+
+      {propertiesDoc && (
+        <FilePropertiesModal
+          doc={propertiesDoc}
+          locationLabel={
+            propertiesDoc.is_shortcut
+              ? "Saved Shortcut in Vault"
+              : propertiesDoc.searchPath || currentFolderName
+          }
+          onClose={() => setPropertiesDoc(null)}
+        />
       )}
 
       {/* Right-Click / Kebab Floating Context Menu */}
@@ -1769,6 +1829,18 @@ export default function VaultPage({ trashMode = false }) {
               >
                 <FolderInput size={15} />
                 <span>Move to Folder</span>
+              </button>
+              <button
+                type="button"
+                className="fm-ctx-item"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  setPropertiesDoc(target);
+                }}
+              >
+                <Info size={15} />
+                <span>Properties</span>
               </button>
               <button
                 type="button"

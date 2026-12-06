@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Check, Clock, Copy, KeyRound, Link2, Plus, ShieldAlert, UserPlus, X } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { truncateDisplayName } from "../utils/formatters";
 import { subscribeLivePolling } from "../utils/liveSync";
 import {
   unwrapDocumentDek,
@@ -528,11 +529,13 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     </div>
   );
 
+  const shortDocTitle = truncateDisplayName(doc.title, 30);
+
   const historyTabs = [
     {
       id: "expired_links",
       label: `Expired Links (${inactiveLinks.length})`,
-      title: `Expired & Inactive Links — ${doc.title}`,
+      title: `Expired & Inactive Links — ${shortDocTitle}`,
       subtitle: "Links that expired, reached their view limit, or were revoked.",
       Icon: Clock,
       emptyText: "No expired, view-limited, or revoked links for this document yet.",
@@ -542,7 +545,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     {
       id: "created_links",
       label: `Created Links (${links.length})`,
-      title: `All Created Links — ${doc.title}`,
+      title: `All Created Links — ${shortDocTitle}`,
       subtitle: "Complete history of every share link created for this file.",
       Icon: Link2,
       emptyText: "No share links have been created for this document yet.",
@@ -552,7 +555,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     {
       id: "past_shares",
       label: `Past Email Shares (${inactiveShares.length})`,
-      title: `Past Email Shares — ${doc.title}`,
+      title: `Past Email Shares — ${shortDocTitle}`,
       subtitle: "Email shares that were revoked, expired, or reached their view limit.",
       Icon: ShieldAlert,
       emptyText: "No revoked or expired email shares for this document yet.",
@@ -566,9 +569,9 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal-panel" style={{ maxWidth: 640 }}>
         <div className="modal-header">
-          <div>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <h2 className="modal-title" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span>Share &amp; Link Access — {doc.title}</span>
+              <span title={doc.title}>Share &amp; Link Access — {shortDocTitle}</span>
               <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#16a34a", display: "inline-flex", alignItems: "center", gap: 4 }}>
                 <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#16a34a", display: "inline-block" }} />
                 Live
