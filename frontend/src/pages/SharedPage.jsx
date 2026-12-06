@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Download, Eye, FileText, FolderPlus, Info, KeyRound, Lock, X } from "lucide-react";
+import { Download, Eye, FileText, FolderPlus, Info, KeyRound, Lock } from "lucide-react";
 import { api, apiUrl } from "../api/client";
 import AppShell from "../components/AppShell";
 import DocumentViewerModal from "../components/DocumentViewerModal";
+import ModalActionMenu from "../components/ModalActionMenu";
 import FilePropertiesModal from "../components/FilePropertiesModal";
 import { formatBytes, truncateDisplayName } from "../utils/formatters";
 import { subscribeLivePolling } from "../utils/liveSync";
@@ -299,15 +300,14 @@ export default function SharedPage() {
           <div className="modal-panel" style={{ maxWidth: 460 }}>
             <div className="modal-header">
               <h2 className="modal-title">Enter Share Access Key</h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setKeyPrompt(null)}
-              >
-                <X size={16} />
-              </button>
+              <ModalActionMenu label="Access key actions">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setKeyPrompt(null)}>Cancel</button>
+                <button type="submit" form="shared-access-key-form" className="btn btn-primary btn-sm" disabled={verifyingKey}>
+                  <KeyRound size={14} /> {verifyingKey ? "Verifying..." : "Open File"}
+                </button>
+              </ModalActionMenu>
             </div>
-            <form onSubmit={handleVerifySharedKey}>
+            <form id="shared-access-key-form" onSubmit={handleVerifySharedKey}>
               <div className="modal-body">
                 <p style={{ margin: "0 0 12px", fontSize: "0.84rem", color: "#475569" }}>
                   Enter the Share Access Key provided for{" "}
@@ -337,19 +337,6 @@ export default function SharedPage() {
                     autoFocus
                   />
                 </div>
-              </div>
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setKeyPrompt(null)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={verifyingKey}>
-                  <KeyRound size={14} />
-                  {verifyingKey ? "Verifying..." : "Open File"}
-                </button>
               </div>
             </form>
           </div>

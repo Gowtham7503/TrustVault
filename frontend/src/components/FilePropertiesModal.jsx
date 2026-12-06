@@ -1,11 +1,12 @@
 import React from "react";
-import { Calendar, FileText, Folder, HardDrive, Info, Lock, ShieldCheck, User, X } from "lucide-react";
+import { Calendar, FileText, Folder, HardDrive, Info, Lock, ShieldCheck, User } from "lucide-react";
 import {
   describeFileType,
   formatBytes,
   getFileExtension,
   truncateDisplayName,
 } from "../utils/formatters";
+import ModalActionMenu from "./ModalActionMenu";
 
 export default function FilePropertiesModal({ doc, locationLabel, onClose }) {
   if (!doc) return null;
@@ -65,14 +66,9 @@ export default function FilePropertiesModal({ doc, locationLabel, onClose }) {
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={onClose}
-            aria-label="Close properties"
-          >
-            <X size={16} />
-          </button>
+          <ModalActionMenu label="File properties actions">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close</button>
+          </ModalActionMenu>
         </div>
 
         <div className="modal-body">

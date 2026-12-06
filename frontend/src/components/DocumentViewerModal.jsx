@@ -5,6 +5,7 @@ import { Download, Info, Lock, Maximize2, Minimize2, MoreVertical, ShieldCheck, 
 import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import FilePropertiesModal from "./FilePropertiesModal";
+import ModalActionMenu from "./ModalActionMenu";
 import { truncateDisplayName } from "../utils/formatters";
 import {
   decryptFileBytes,
@@ -1528,7 +1529,7 @@ export default function DocumentViewerModal({
             <span className="viewer-lightbox-title" title={doc.title}>
               {truncateDisplayName(doc.title, 38)}
             </span>
-            <div className="viewer-lightbox-controls" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <ModalActionMenu label="Zoom and image actions">
               {(isImage || isPdf || isOffice || isText) && (
                 <>
                   <button
@@ -1539,7 +1540,7 @@ export default function DocumentViewerModal({
                     title="Zoom out"
                     aria-label="Zoom out"
                   >
-                    <ZoomOut size={15} />
+                    <ZoomOut size={15} /> Zoom out
                   </button>
                   <button
                     type="button"
@@ -1547,7 +1548,7 @@ export default function DocumentViewerModal({
                     onClick={() => setZoomLevel(1)}
                     title="Reset to Fit Screen"
                   >
-                    {zoomLevel === 1 ? "Fit" : `${Math.round(zoomLevel * 100)}%`}
+                    {zoomLevel === 1 ? "Fit screen" : `Reset zoom (${Math.round(zoomLevel * 100)}%)`}
                   </button>
                   <button
                     type="button"
@@ -1557,7 +1558,7 @@ export default function DocumentViewerModal({
                     title="Zoom in"
                     aria-label="Zoom in"
                   >
-                    <ZoomIn size={15} />
+                    <ZoomIn size={15} /> Zoom in
                   </button>
                 </>
               )}
@@ -1570,7 +1571,7 @@ export default function DocumentViewerModal({
                 <X size={16} />
                 Close
               </button>
-            </div>
+            </ModalActionMenu>
           </div>
           <div
             className="viewer-lightbox-stage"

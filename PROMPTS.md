@@ -681,6 +681,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Layer Mobile Top Bar Behind Viewer Overlay (`app.css`)**: Removed the top bar's elevated stacking order on mobile so document viewer backdrops cover and blur it; the higher drawer layers still keep mobile navigation accessible.
 
+### Prompt 99
+> *"remove footer close named button in the every overlay displayed when i click on them and add all the buttons to the menu button at the top right. do the overlay same as the image overlay in mobile. also in pc version remove all the bottom close buttons."*
+
+- **What we built**:
+  - **Unified Overlay Action Menus (`ModalActionMenu.jsx`, modal components, `app.css`)**: Moved modal-level actions, crop controls, cancel/close controls, and form submissions into top-right menus, removed modal footers, and made mobile overlays fill the screen like the image viewer.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

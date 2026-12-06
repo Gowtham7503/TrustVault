@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ShieldCheck, X } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { api } from "../api/client";
 import { truncateDisplayName } from "../utils/formatters";
 import { subscribeLivePolling } from "../utils/liveSync";
+import ModalActionMenu from "./ModalActionMenu";
 
 export default function DocAuditModal({ doc, onClose }) {
   const [logs, setLogs] = useState([]);
@@ -44,9 +45,9 @@ export default function DocAuditModal({ doc, onClose }) {
               </div>
             </div>
           </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
-            <X size={16} />
-          </button>
+          <ModalActionMenu label="Audit trail actions">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close</button>
+          </ModalActionMenu>
         </div>
 
         <div className="modal-body">

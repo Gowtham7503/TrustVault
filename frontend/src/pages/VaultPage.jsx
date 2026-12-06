@@ -43,6 +43,7 @@ import DocAuditModal from "../components/DocAuditModal";
 import DocumentViewerModal from "../components/DocumentViewerModal";
 import FilePropertiesModal from "../components/FilePropertiesModal";
 import ShareModal from "../components/ShareModal";
+import ModalActionMenu from "../components/ModalActionMenu";
 import { formatBytes, truncateDisplayName } from "../utils/formatters";
 import { subscribeLivePolling } from "../utils/liveSync";
 
@@ -1444,15 +1445,14 @@ export default function VaultPage({ trashMode = false }) {
           <div className="modal-panel" style={{ maxWidth: 440 }}>
             <div className="modal-header">
               <h2 className="modal-title">New Folder in {currentFolderName}</h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setNewFolderOpen(false)}
-              >
-                <X size={16} />
-              </button>
+              <ModalActionMenu label="New folder actions">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setNewFolderOpen(false)}>Cancel</button>
+                <button type="submit" form="create-folder-form" className="btn btn-primary btn-sm" disabled={creatingFolder}>
+                  <FolderPlus size={15} /> {creatingFolder ? "Creating..." : "Create Folder"}
+                </button>
+              </ModalActionMenu>
             </div>
-            <form className="modal-body" onSubmit={handleCreateFolder}>
+            <form id="create-folder-form" className="modal-body" onSubmit={handleCreateFolder}>
               <div className="form-field">
                 <label className="form-label" htmlFor="new-folder-name">
                   Folder Name
@@ -1468,23 +1468,6 @@ export default function VaultPage({ trashMode = false }) {
                   onChange={(e) => setNewFolderName(e.target.value)}
                 />
               </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setNewFolderOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={creatingFolder}
-                >
-                  <FolderPlus size={15} />
-                  {creatingFolder ? "Creating..." : "Create Folder"}
-                </button>
-              </div>
             </form>
           </div>
         </div>
@@ -1496,15 +1479,12 @@ export default function VaultPage({ trashMode = false }) {
           <div className="modal-panel" style={{ maxWidth: 440 }}>
             <div className="modal-header">
               <h2 className="modal-title">Rename Folder</h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setRenameTarget(null)}
-              >
-                <X size={16} />
-              </button>
+              <ModalActionMenu label="Rename folder actions">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRenameTarget(null)}>Cancel</button>
+                <button type="submit" form="rename-folder-form" className="btn btn-primary btn-sm">Save Name</button>
+              </ModalActionMenu>
             </div>
-            <form className="modal-body" onSubmit={handleRenameFolder}>
+            <form id="rename-folder-form" className="modal-body" onSubmit={handleRenameFolder}>
               <div className="form-field">
                 <label className="form-label" htmlFor="rename-folder-input">
                   Folder Name
@@ -1519,18 +1499,6 @@ export default function VaultPage({ trashMode = false }) {
                   onChange={(e) => setRenameValue(e.target.value)}
                 />
               </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setRenameTarget(null)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Save Name
-                </button>
-              </div>
             </form>
           </div>
         </div>
@@ -1542,15 +1510,19 @@ export default function VaultPage({ trashMode = false }) {
           <div className="modal-panel" style={{ maxWidth: 480 }}>
             <div className="modal-header">
               <h2 className="modal-title">Upload File to {currentFolderName}</h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setUploadModalOpen(false)}
-              >
-                <X size={16} />
-              </button>
+              <ModalActionMenu label="Upload actions">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setUploadModalOpen(false)}>Cancel</button>
+                <button
+                  type="submit"
+                  form="upload-files-form"
+                  className="btn btn-primary btn-sm"
+                  disabled={uploading || selectedFiles.length === 0}
+                >
+                  <Upload size={15} /> {uploading ? "Encrypting & Uploading..." : selectedFiles.length > 1 ? `Upload ${selectedFiles.length} Files` : "Upload Private"}
+                </button>
+              </ModalActionMenu>
             </div>
-            <form className="modal-body" onSubmit={handleUploadSubmit}>
+            <form id="upload-files-form" className="modal-body" onSubmit={handleUploadSubmit}>
               <div className="form-field">
                 <label className="form-label" htmlFor="upload-title-input">
                   Document Title (optional, single file only)
@@ -1590,27 +1562,6 @@ export default function VaultPage({ trashMode = false }) {
                   </div>
                 )}
               </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setUploadModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={uploading || selectedFiles.length === 0}
-                >
-                  <Upload size={15} />
-                  {uploading
-                    ? "Encrypting & Uploading..."
-                    : selectedFiles.length > 1
-                      ? `Upload ${selectedFiles.length} Files`
-                      : "Upload Private"}
-                </button>
-              </div>
             </form>
           </div>
         </div>
@@ -1624,15 +1575,12 @@ export default function VaultPage({ trashMode = false }) {
               <h2 className="modal-title viewer-title-truncate" title={moveDoc.title}>
                 Move &ldquo;{truncateDisplayName(moveDoc.title, 30)}&rdquo;
               </h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setMoveDoc(null)}
-              >
-                <X size={16} />
-              </button>
+              <ModalActionMenu label="Move file actions">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMoveDoc(null)}>Cancel</button>
+                <button type="submit" form="move-file-form" className="btn btn-primary btn-sm">Move File</button>
+              </ModalActionMenu>
             </div>
-            <form className="modal-body" onSubmit={handleMoveDocSubmit}>
+            <form id="move-file-form" className="modal-body" onSubmit={handleMoveDocSubmit}>
               <div className="form-field">
                 <label className="form-label" htmlFor="move-dest-select">
                   Destination Folder
@@ -1650,18 +1598,6 @@ export default function VaultPage({ trashMode = false }) {
                     </option>
                   ))}
                 </select>
-              </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setMoveDoc(null)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Move File
-                </button>
               </div>
             </form>
           </div>

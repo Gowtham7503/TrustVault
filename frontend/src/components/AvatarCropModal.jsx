@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Check, RotateCcw, RotateCw, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
+import ModalActionMenu from "./ModalActionMenu";
 
 const CROP_VIEWPORT = 260;
 const EXPORT_SIZE = 512;
@@ -215,15 +216,26 @@ export default function AvatarCropModal({
               Drag to reposition, scroll or slide to zoom, and rotate before saving.
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={onCancel}
-            disabled={saving}
-            aria-label="Cancel photo crop"
-          >
-            <X size={16} />
-          </button>
+          <ModalActionMenu label="Photo crop actions">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleZoomChange(zoom - 0.15)} disabled={saving || zoom <= MIN_ZOOM}>
+              <ZoomOut size={14} /> Zoom out
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleZoomChange(zoom + 0.15)} disabled={saving || zoom >= MAX_ZOOM}>
+              <ZoomIn size={14} /> Zoom in
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleRotate} disabled={saving || !imgMeta}>
+              <RotateCw size={14} /> Rotate
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleReset} disabled={saving || !imgMeta}>
+              <RotateCcw size={14} /> Reset crop
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel} disabled={saving}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleSave} disabled={saving || !imgMeta || Boolean(loadError)}>
+              <Check size={14} /> {saving ? "Saving Photo..." : "Save Profile Photo"}
+            </button>
+          </ModalActionMenu>
         </div>
 
         <div className="modal-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
@@ -268,15 +280,6 @@ export default function AvatarCropModal({
           </div>
 
           <div className="avatar-crop-controls">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => handleZoomChange(zoom - 0.15)}
-              disabled={saving || zoom <= MIN_ZOOM}
-              title="Zoom out"
-            >
-              <ZoomOut size={14} />
-            </button>
             <input
               type="range"
               min={MIN_ZOOM}
@@ -288,55 +291,9 @@ export default function AvatarCropModal({
               className="avatar-crop-slider"
               disabled={saving || !imgMeta}
             />
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => handleZoomChange(zoom + 0.15)}
-              disabled={saving || zoom >= MAX_ZOOM}
-              title="Zoom in"
-            >
-              <ZoomIn size={14} />
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleRotate}
-              disabled={saving || !imgMeta}
-              title="Rotate 90 degrees"
-            >
-              <RotateCw size={14} />
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleReset}
-              disabled={saving || !imgMeta}
-              title="Reset crop"
-            >
-              <RotateCcw size={14} />
-            </button>
           </div>
         </div>
 
-        <div className="modal-footer">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={onCancel}
-            disabled={saving}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={handleSave}
-            disabled={saving || !imgMeta || Boolean(loadError)}
-          >
-            <Check size={14} />
-            {saving ? "Saving Photo..." : "Save Profile Photo"}
-          </button>
-        </div>
       </div>
     </div>
   );

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Check, Clock, Copy, KeyRound, Link2, Plus, ShieldAlert, UserPlus, X } from "lucide-react";
+import { Check, Clock, Copy, KeyRound, Link2, Plus, ShieldAlert, UserPlus } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { truncateDisplayName } from "../utils/formatters";
 import { subscribeLivePolling } from "../utils/liveSync";
+import ModalActionMenu from "./ModalActionMenu";
 import {
   unwrapDocumentDek,
   wrapDekForRecipient,
@@ -581,9 +582,20 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
               Only users with an active share link or explicit permission can open this file.
             </div>
           </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
-            <X size={16} />
-          </button>
+          <ModalActionMenu label="Share dialog actions">
+            <button type="submit" form="create-share-link-form" className="btn btn-primary btn-sm" disabled={creatingLink}>
+              <Plus size={15} /> {creatingLink ? "Creating Link..." : "Create Link"}
+            </button>
+            <button type="submit" form="grant-share-form" className="btn btn-secondary btn-sm" disabled={submitting || checkingEmail}>
+              <UserPlus size={15} /> {submitting ? "Sending..." : "Send Share"}
+            </button>
+            {historyTabs.map(({ id, label, Icon }) => (
+              <button key={id} type="button" className="btn btn-secondary btn-sm" onClick={() => setHistoryModal(id)}>
+                <Icon size={14} /> {label}
+              </button>
+            ))}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close</button>
+          </ModalActionMenu>
         </div>
 
         <div className="modal-body">
@@ -605,7 +617,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
               Share via Link (Only holders of this link can access)
             </h3>
 
-            <form onSubmit={handleCreateLink} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+            <form id="create-share-link-form" onSubmit={handleCreateLink} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
               <input
                 type="text"
                 placeholder="Optional label (e.g. Review copy)"
@@ -647,10 +659,6 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                 value={maxViews}
                 onChange={(e) => setMaxViews(e.target.value)}
               />
-              <button type="submit" className="btn btn-primary" disabled={creatingLink}>
-                <Plus size={15} />
-                {creatingLink ? "Creating..." : "Create Link"}
-              </button>
             </form>
 
             {loading ? (
@@ -672,7 +680,7 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
               Verifies the recipient exists in our database, sends directly to their account, and alerts their profile.
             </p>
 
-            <form onSubmit={handleGrant} style={{ marginBottom: 16 }}>
+            <form id="grant-share-form" onSubmit={handleGrant} style={{ marginBottom: 16 }}>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <input
                   id="share-email"
@@ -728,14 +736,6 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                   value={emailMaxViews}
                   onChange={(e) => setEmailMaxViews(e.target.value)}
                 />
-                <button
-                  type="submit"
-                  className="btn btn-secondary"
-                  disabled={submitting || checkingEmail}
-                >
-                  <UserPlus size={15} />
-                  {submitting ? "Sending..." : "Send Share"}
-                </button>
               </div>
               {verifiedRecipient && (
                 <div style={{ marginTop: 8, fontSize: "0.78rem", color: "#059669", fontWeight: 600 }}>
@@ -753,36 +753,6 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
             )}
           </div>
 
-          {/* Bottom History Action Buttons */}
-          <div
-            style={{
-              marginTop: 20,
-              borderTop: "1px solid #e2e8f0",
-              paddingTop: 16,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 10,
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
-              Link &amp; Share History
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              {historyTabs.map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setHistoryModal(id)}
-                >
-                  <Icon size={14} />
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
 
@@ -801,13 +771,9 @@ export default function ShareModal({ doc, onClose, onUpdated }) {
                   {activeHistoryTab.subtitle}
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setHistoryModal(null)}
-              >
-                <X size={16} />
-              </button>
+              <ModalActionMenu label="Share history actions">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHistoryModal(null)}>Close</button>
+              </ModalActionMenu>
             </div>
 
             <div className="modal-body">

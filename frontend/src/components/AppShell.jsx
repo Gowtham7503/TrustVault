@@ -26,6 +26,7 @@ import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { subscribeLivePolling } from "../utils/liveSync";
 import AvatarCropModal from "./AvatarCropModal";
+import ModalActionMenu from "./ModalActionMenu";
 
 function DefaultPersonSvg({ size = 20 }) {
   return (
@@ -911,9 +912,19 @@ export default function AppShell({
                   Review devices signed into your account and revoke any unrecognized session.
                 </p>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSessionsOpen(false)}>
-                <X size={16} />
-              </button>
+              <ModalActionMenu label="Session actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleRevokeOthers}
+                  disabled={sessionsLoading || sessions.filter((s) => !s.is_current).length === 0}
+                >
+                  Sign out other devices
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSessionsOpen(false)}>
+                  Close
+                </button>
+              </ModalActionMenu>
             </div>
             <div className="modal-body">
               {sessionsError && <div className="alert alert-error">{sessionsError}</div>}
@@ -964,19 +975,6 @@ export default function AppShell({
                 </div>
               )}
             </div>
-            <div className="modal-footer" style={{ justifyContent: "space-between" }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={handleRevokeOthers}
-                disabled={sessionsLoading || sessions.filter((s) => !s.is_current).length === 0}
-              >
-                Sign out other devices
-              </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSessionsOpen(false)}>
-                Close
-              </button>
-            </div>
           </div>
         </div>
       )}
@@ -986,11 +984,16 @@ export default function AppShell({
           <div className="modal-panel">
             <div className="modal-header">
               <h2 className="modal-title">Change Password</h2>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(false)}>
-                <X size={16} />
-              </button>
+              <ModalActionMenu label="Password actions">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" form="change-password-form" className="btn btn-primary btn-sm" disabled={passwordBusy}>
+                  {passwordBusy ? "Updating..." : "Update Password"}
+                </button>
+              </ModalActionMenu>
             </div>
-            <form onSubmit={handlePasswordSubmit}>
+            <form id="change-password-form" onSubmit={handlePasswordSubmit}>
               <div className="modal-body">
                 {passwordError && <div className="alert alert-error">{passwordError}</div>}
                 {passwordSuccess && <div className="alert alert-success">{passwordSuccess}</div>}
@@ -1030,14 +1033,6 @@ export default function AppShell({
                   />
                 </div>
               </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={passwordBusy}>
-                  {passwordBusy ? "Updating..." : "Update Password"}
-                </button>
-              </div>
             </form>
           </div>
         </div>
@@ -1057,14 +1052,44 @@ export default function AppShell({
           >
             <div className="modal-header">
               <h2 className="modal-title">Your Profile</h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setProfileViewOpen(false)}
-                aria-label="Close profile view"
-              >
-                <X size={16} />
-              </button>
+              <ModalActionMenu label="Profile actions">
+                <label htmlFor="profile-avatar-upload" className="btn btn-primary btn-sm modal-actions-item" style={{ cursor: "pointer" }}>
+                  <Camera size={14} /> {avatarSrc ? "Upload New Photo" : "Upload Photo"}
+                </label>
+                {avatarSrc && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={openCropExistingAvatar} disabled={avatarBusy}>
+                    <Crop size={14} /> Crop &amp; Edit Photo
+                  </button>
+                )}
+                {avatarSrc && (
+                  <button type="button" className="btn btn-danger btn-sm" onClick={handleAvatarRemove} disabled={avatarBusy}>
+                    <Trash2 size={14} /> Remove Photo
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setProfileViewOpen(false);
+                    openSessionsModal();
+                  }}
+                >
+                  <MonitorSmartphone size={14} /> Sessions
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setProfileViewOpen(false);
+                    openPasswordModal();
+                  }}
+                >
+                  <KeyRound size={14} /> Password
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setProfileViewOpen(false)}>
+                  Close
+                </button>
+              </ModalActionMenu>
             </div>
             <div className="modal-body" style={{ textAlign: "center" }}>
               {avatarError && (
@@ -1118,67 +1143,6 @@ export default function AppShell({
                 )}
               </div>
 
-              <div className="profile-view-photo-actions">
-                <label htmlFor="profile-avatar-upload" className="btn btn-primary btn-sm" style={{ cursor: "pointer" }}>
-                  <Camera size={14} />
-                  {avatarSrc ? "Upload New Photo" : "Upload Photo"}
-                </label>
-                {avatarSrc && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={openCropExistingAvatar}
-                    disabled={avatarBusy}
-                  >
-                    <Crop size={14} />
-                    Crop &amp; Edit Photo
-                  </button>
-                )}
-                {avatarSrc && (
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    onClick={handleAvatarRemove}
-                    disabled={avatarBusy}
-                  >
-                    <Trash2 size={14} />
-                    Remove
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="modal-footer" style={{ justifyContent: "space-between" }}>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => {
-                    setProfileViewOpen(false);
-                    openSessionsModal();
-                  }}
-                >
-                  <MonitorSmartphone size={14} />
-                  Sessions
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => {
-                    setProfileViewOpen(false);
-                    openPasswordModal();
-                  }}
-                >
-                  <KeyRound size={14} />
-                  Password
-                </button>
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setProfileViewOpen(false)}
-              >
-                Close
-              </button>
             </div>
           </div>
         </div>
