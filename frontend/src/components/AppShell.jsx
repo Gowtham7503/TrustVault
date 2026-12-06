@@ -152,6 +152,7 @@ export default function AppShell({
                 mimeType: sig.payload?.mime_type || "application/octet-stream",
                 senderDeviceName: sig.payload?.sender_device_name || "Nearby Device",
                 senderEmail: sig.payload?.sender_email || "",
+                ephemPubJwk: sig.payload?.ephem_pub_jwk || null,
               };
               setPendingLanOffer(offer);
               setBgLanOffer(offer);

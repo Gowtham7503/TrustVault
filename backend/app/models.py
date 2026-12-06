@@ -627,3 +627,33 @@ class LanSignal(db.Model):
             "payload_json": self.payload_json,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
+
+
+class LanRelayChunk(db.Model):
+    """Short-lived end-to-end encrypted file chunk used when LAN firewall/AP isolation blocks P2P."""
+
+    __tablename__ = "lan_relay_chunks"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_uuid)
+    from_peer_id = db.Column(
+        db.String(36),
+        db.ForeignKey("lan_peers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    to_peer_id = db.Column(
+        db.String(36),
+        db.ForeignKey("lan_peers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    transfer_id = db.Column(db.String(64), nullable=False, index=True)
+    chunk_index = db.Column(db.Integer, nullable=False)
+    total_chunks = db.Column(db.Integer, nullable=False)
+    iv_b64 = db.Column(db.String(64), nullable=False)
+    ciphertext = db.Column(db.LargeBinary, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, index=True)
+
+    __table_args__ = (
+        db.UniqueConstraint("transfer_id", "chunk_index", name="uq_lan_relay_transfer_chunk"),
+    )

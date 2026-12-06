@@ -1,6 +1,9 @@
+import { base64ToBytes, bytesToBase64 } from "./e2ee";
+
 const LAN_PEER_ID_KEY = "tv_lan_peer_id";
 const LAN_DEVICE_NAME_KEY = "tv_lan_device_name";
 const LAN_DISCOVERABLE_KEY = "tv_lan_discoverable";
+const LAN_ALLOW_RELAY_KEY = "tv_lan_allow_relay";
 const LAN_PENDING_OFFER_KEY = "tv_lan_pending_offer";
 
 export function detectDefaultDevice() {
@@ -77,6 +80,67 @@ export function setStoredDiscoverable(value) {
   } catch {
     // Ignore storage errors
   }
+}
+
+export function getStoredAllowRelay() {
+  try {
+    return localStorage.getItem(LAN_ALLOW_RELAY_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function setStoredAllowRelay(value) {
+  try {
+    localStorage.setItem(LAN_ALLOW_RELAY_KEY, value ? "true" : "false");
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function createEphemeralLanKeypair() {
+  const keyPair = await crypto.subtle.generateKey(
+    { name: "ECDH", namedCurve: "P-256" },
+    true,
+    ["deriveKey"]
+  );
+  const publicJwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+  return { privateKey: keyPair.privateKey, publicJwk };
+}
+
+export async function deriveEphemeralRelayKey(myPrivateKey, peerPublicJwk) {
+  const peerPub = await crypto.subtle.importKey(
+    "jwk",
+    peerPublicJwk,
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    []
+  );
+  return crypto.subtle.deriveKey(
+    { name: "ECDH", public: peerPub },
+    myPrivateKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+export async function encryptLanRelayChunk(aesKey, plainBuffer) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipherBuffer = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    aesKey,
+    plainBuffer
+  );
+  return { ivB64: bytesToBase64(iv), cipherBlob: new Blob([cipherBuffer], { type: "application/octet-stream" }) };
+}
+
+export async function decryptLanRelayChunk(aesKey, ivB64, cipherBuffer) {
+  return crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: base64ToBytes(ivB64) },
+    aesKey,
+    cipherBuffer
+  );
 }
 
 export function getPendingLanOffer() {

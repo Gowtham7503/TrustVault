@@ -203,4 +203,6 @@ export const api = {
     apiRequest("/api/lan/signals", { method: "POST", body: payload }),
   lanPollSignals: (peerId) =>
     apiRequest(`/api/lan/signals?peer_id=${encodeURIComponent(peerId)}`),
+  lanUploadRelayChunk: (formData) =>
+    apiRequest("/api/lan/relay/chunks", { method: "POST", body: formData }),
 };

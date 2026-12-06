@@ -138,3 +138,55 @@ def test_lan_pair_code_links_devices_across_subnets(app):
         },
     )
     assert sig.status_code == 201
+
+
+def test_lan_encrypted_relay_chunk_upload_consume_and_isolation(app):
+    import io
+
+    alice, _ = register_user(app, "alice-relay@example.com", full_name="Alice Relay")
+    bob, _ = register_user(app, "bob-relay@example.com", full_name="Bob Relay")
+    eve, _ = register_user(app, "eve-relay@example.com", full_name="Eve Relay")
+
+    p_a = alice.post(
+        "/api/lan/peers/heartbeat",
+        json={"device_name": "Alice PC", "device_type": "desktop"},
+        headers={"X-Forwarded-For": "192.168.50.10"},
+    ).get_json()["peer"]
+    p_b = bob.post(
+        "/api/lan/peers/heartbeat",
+        json={"device_name": "Bob Phone", "device_type": "mobile"},
+        headers={"X-Forwarded-For": "192.168.50.25"},
+    ).get_json()["peer"]
+    p_e = eve.post(
+        "/api/lan/peers/heartbeat",
+        json={"device_name": "Eve Remote", "device_type": "desktop"},
+        headers={"X-Forwarded-For": "203.0.113.99"},
+    ).get_json()["peer"]
+
+    up = alice.post(
+        "/api/lan/relay/chunks",
+        data={
+            "from_peer_id": p_a["id"],
+            "to_peer_id": p_b["id"],
+            "transfer_id": "relay-1",
+            "chunk_index": "0",
+            "total_chunks": "1",
+            "iv_b64": "dGVzdC1pdi0xMjM=",
+            "chunk": (io.BytesIO(b"encrypted-ciphertext-bytes"), "chunk0.bin"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert up.status_code == 201
+
+    # Eve cannot steal Bob's chunk or upload to Bob from another network
+    assert eve.get(f"/api/lan/relay/chunks?peer_id={p_b['id']}&transfer_id=relay-1&chunk_index=0").status_code == 404
+    assert eve.get(f"/api/lan/relay/chunks?peer_id={p_e['id']}&transfer_id=relay-1&chunk_index=0").status_code == 404
+
+    # Bob fetches chunk -> gets ciphertext + X-Chunk-Iv and chunk is immediately purged
+    dl = bob.get(f"/api/lan/relay/chunks?peer_id={p_b['id']}&transfer_id=relay-1&chunk_index=0")
+    assert dl.status_code == 200
+    assert dl.data == b"encrypted-ciphertext-bytes"
+    assert dl.headers.get("X-Chunk-Iv") == "dGVzdC1pdi0xMjM="
+
+    # Consumed chunk is gone immediately
+    assert bob.get(f"/api/lan/relay/chunks?peer_id={p_b['id']}&transfer_id=relay-1&chunk_index=0").status_code == 404

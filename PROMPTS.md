@@ -574,6 +574,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Scanner-Only Device UI & Non-Overlapping Radar Orbit (`LanSharePage.jsx`, `app.css`)**: Removed the redundant **Online Devices Ready on Same Network** card grid below the radar so devices appear solely on the live scanner interface. Wrapped the radar rings, self hub, and peer popup nodes inside a dedicated centered `.lan-radar-orbit` (`max-width: 560px; height: 410px`), moved `.lan-radar-status-pill` above the orbit so it never collides with top nodes, constrained center device/email label widths, and placed peer slots tightly along the outer radar rings without overlapping center or status text.
 
+### Prompt 82
+> *"for a device, i got this 'Direct LAN P2P connection failed. Check Wi-Fi firewall / AP isolation.' for some devices this is working for some not is this device problem or ours.. if device problem we need enable a setting then ask their permision to allow that firewall downing"*
+
+- **What we built**:
+  1. **Ephemeral End-to-End Encrypted Relay Backend (`models.py`, `lan.py`, `db_migrate.py`, `test_lan.py`)**: Added `LanRelayChunk` and `/api/lan/relay/chunks` (`POST`/`GET`) storing AES-256-GCM encrypted binary chunks (`<= 2 MB`/chunk, auto-purged on consume and after 5 minutes) gated strictly to active same-network/paired peers, with `test_lan_encrypted_relay_chunk_upload_consume_and_isolation` in [test_lan.py](backend/tests/test_lan.py).
+  2. **Firewall-Safe Relay Permission Setting & Prompt (`lanDevice.js`, `LanSharePage.jsx`, `AppShell.jsx`, `client.js`)**: Added multi-STUN ICE config (`stun.l.google.com` + `stun.cloudflare.com`), a 9-second P2P handshake timeout, and an explicit permission banner + **Allow Firewall-Safe Encrypted Relay fallback** device setting when direct LAN UDP is blocked by a device firewall or Wi-Fi AP isolation, using per-transfer ephemeral ECDH P-256 keys (`AES-256-GCM`) to complete the transfer securely over HTTPS without requiring OS firewall changes.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

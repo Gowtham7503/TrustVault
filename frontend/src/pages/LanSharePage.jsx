@@ -9,6 +9,7 @@ import {
   Radio,
   RefreshCw,
   Send,
+  ShieldCheck,
   Smartphone,
   Tablet,
   Upload,
@@ -25,12 +26,18 @@ import {
 } from "../utils/e2ee";
 import {
   clearPendingLanOffer,
+  createEphemeralLanKeypair,
+  decryptLanRelayChunk,
+  deriveEphemeralRelayKey,
   detectDefaultDevice,
+  encryptLanRelayChunk,
   formatTransferBytes,
   getPendingLanOffer,
+  getStoredAllowRelay,
   getStoredDeviceName,
   getStoredDiscoverable,
   getStoredPeerId,
+  setStoredAllowRelay,
   setStoredDeviceName,
   setStoredDiscoverable,
   setStoredPeerId,
@@ -38,10 +45,18 @@ import {
 import AppShell from "../components/AppShell";
 
 const CHUNK_SIZE = 65536; // 64 KB WebRTC DataChannel chunks
+const RELAY_CHUNK_SIZE = 512 * 1024; // 512 KB E2EE HTTPS relay chunks
+const RELAY_MAX_BYTES = 20 * 1024 * 1024; // 20 MB relay fallback cap
 const EOF_MARKER = "__TV_EOF__";
 const MAX_VAULT_SAVE_BYTES = 10 * 1024 * 1024;
+const P2P_CONNECT_TIMEOUT_MS = 9000;
 const RTC_CONFIG = {
-  iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" },
+  ],
+  iceCandidatePoolSize: 4,
 };
 
 function DeviceIcon({ type, size = 20 }) {
@@ -68,6 +83,9 @@ export default function LanSharePage() {
 
   const [deviceName, setDeviceName] = useState(() => getStoredDeviceName(defaultName));
   const [discoverable, setDiscoverable] = useState(() => getStoredDiscoverable());
+  const [allowRelay, setAllowRelay] = useState(() => getStoredAllowRelay());
+  const [relayPermissionPrompt, setRelayPermissionPrompt] = useState(null);
+  const [rememberRelayCheck, setRememberRelayCheck] = useState(false);
   const [myPeer, setMyPeer] = useState(null);
   const [nearbyPeers, setNearbyPeers] = useState([]);
   const [activePopupPeerId, setActivePopupPeerId] = useState(null);
@@ -112,6 +130,10 @@ export default function LanSharePage() {
   const closeRtcSession = useCallback((sessionRef) => {
     const sess = sessionRef.current;
     if (!sess) return;
+    if (sess.connectTimer) {
+      clearTimeout(sess.connectTimer);
+      sess.connectTimer = null;
+    }
     try {
       sess.channel?.close();
     } catch {
@@ -308,6 +330,181 @@ export default function LanSharePage() {
     [privateKey, user?.public_key, recordHistory]
   );
 
+  const sendFileViaEncryptedRelay = useCallback(
+    async ({ file, transferId, toPeerId, peerLabel, myEphemeralPrivKey, peerEphemeralPubJwk }) => {
+      const myPeerId = peerIdRef.current;
+      if (!myPeerId || !file || !myEphemeralPrivKey || !peerEphemeralPubJwk) {
+        setError("Encrypted relay keys unavailable for this transfer. Please retry.");
+        setActiveTransfer(null);
+        return;
+      }
+      if (file.size > RELAY_MAX_BYTES) {
+        setError(
+          `Direct LAN P2P was blocked by firewall/AP isolation and "${file.name}" exceeds the 20 MB Encrypted Relay limit.`
+        );
+        setActiveTransfer(null);
+        return;
+      }
+
+      setError("");
+      setNotice(`Switching to End-to-End Encrypted Relay for "${file.name}"...`);
+      setActiveTransfer({
+        id: transferId,
+        direction: "outgoing",
+        filename: file.name,
+        sizeBytes: file.size,
+        transferredBytes: 0,
+        progress: 0,
+        peerLabel,
+        status: "relay_transferring",
+      });
+
+      try {
+        const aesKey = await deriveEphemeralRelayKey(myEphemeralPrivKey, peerEphemeralPubJwk);
+        const totalChunks = Math.max(1, Math.ceil(file.size / RELAY_CHUNK_SIZE));
+        let offset = 0;
+
+        for (let idx = 0; idx < totalChunks; idx += 1) {
+          const slice = file.slice(offset, offset + RELAY_CHUNK_SIZE);
+          const plainBuf = await slice.arrayBuffer();
+          const { ivB64, cipherBlob } = await encryptLanRelayChunk(aesKey, plainBuf);
+
+          const formData = new FormData();
+          formData.append("chunk", cipherBlob, `chunk_${idx}.bin`);
+          formData.append("from_peer_id", myPeerId);
+          formData.append("to_peer_id", toPeerId);
+          formData.append("transfer_id", transferId);
+          formData.append("chunk_index", String(idx));
+          formData.append("total_chunks", String(totalChunks));
+          formData.append("iv_b64", ivB64);
+          await api.lanUploadRelayChunk(formData);
+
+          offset += plainBuf.byteLength;
+          const pct = Math.min(100, Math.round((offset / file.size) * 100));
+          setActiveTransfer((prev) =>
+            prev && prev.id === transferId
+              ? { ...prev, status: "relay_transferring", progress: pct, transferredBytes: offset }
+              : prev
+          );
+        }
+
+        await api.lanSendSignal({
+          from_peer_id: myPeerId,
+          to_peer_id: toPeerId,
+          transfer_id: transferId,
+          signal_type: "relay_ready",
+          payload: {
+            filename: file.name,
+            size_bytes: file.size,
+            mime_type: file.type || "application/octet-stream",
+            total_chunks: totalChunks,
+          },
+        });
+
+        setActiveTransfer((prev) =>
+          prev && prev.id === transferId
+            ? { ...prev, status: "completed", progress: 100, transferredBytes: file.size }
+            : prev
+        );
+        setNotice(
+          `Sent "${file.name}" (${formatTransferBytes(file.size)}) via End-to-End Encrypted Relay to ${peerLabel}.`
+        );
+        recordHistory({
+          direction: "Sent (Relay)",
+          filename: file.name,
+          sizeBytes: file.size,
+          peerLabel,
+          status: "Completed",
+        });
+      } catch (err) {
+        setError(err.message || "Encrypted relay transfer failed.");
+        setActiveTransfer((prev) =>
+          prev && prev.id === transferId ? { ...prev, status: "failed" } : prev
+        );
+      }
+    },
+    [recordHistory]
+  );
+
+  const receiveFileViaEncryptedRelay = useCallback(
+    async ({ sess, transferId, payload }) => {
+      const myPeerId = peerIdRef.current;
+      if (!myPeerId || !sess || !sess.myEphemeralPrivKey || !sess.peerEphemeralPubJwk) {
+        setError("Missing decryption key for Encrypted Relay transfer.");
+        return;
+      }
+
+      const totalChunks = Number(payload.total_chunks || 0);
+      const totalBytes = Number(payload.size_bytes || 0);
+      if (totalChunks <= 0) return;
+
+      setError("");
+      setNotice(`Receiving "${sess.filename}" via Firewall-Safe Encrypted Relay...`);
+      setActiveTransfer({
+        id: transferId,
+        direction: "incoming",
+        filename: sess.filename,
+        sizeBytes: totalBytes,
+        transferredBytes: 0,
+        progress: 0,
+        peerLabel: sess.peerLabel,
+        status: "relay_transferring",
+      });
+
+      try {
+        const aesKey = await deriveEphemeralRelayKey(
+          sess.myEphemeralPrivKey,
+          sess.peerEphemeralPubJwk
+        );
+        const plainParts = [];
+        let received = 0;
+
+        for (let idx = 0; idx < totalChunks; idx += 1) {
+          const url = apiUrl(
+            `/api/lan/relay/chunks?peer_id=${encodeURIComponent(myPeerId)}&transfer_id=${encodeURIComponent(transferId)}&chunk_index=${idx}`
+          );
+          const res = await fetch(url, {
+            credentials: "include",
+            headers: authHeaders(),
+          });
+          if (!res.ok) {
+            throw new Error(`Encrypted relay chunk ${idx + 1}/${totalChunks} unavailable.`);
+          }
+          const ivB64 = res.headers.get("X-Chunk-Iv");
+          if (!ivB64) {
+            throw new Error("Missing encryption IV on relay chunk.");
+          }
+          const cipherBuf = await res.arrayBuffer();
+          const plainBuf = await decryptLanRelayChunk(aesKey, ivB64, cipherBuf);
+          plainParts.push(plainBuf);
+          received += plainBuf.byteLength;
+          const pct = totalBytes > 0 ? Math.min(100, Math.round((received / totalBytes) * 100)) : 100;
+          setActiveTransfer((prev) =>
+            prev && prev.id === transferId
+              ? { ...prev, status: "relay_transferring", progress: pct, transferredBytes: received }
+              : prev
+          );
+        }
+
+        const assembled = new Blob(plainParts, { type: sess.mimeType });
+        await finalizeReceivedBlob({
+          blob: assembled,
+          filename: sess.filename,
+          mimeType: sess.mimeType,
+          transferId,
+          peerLabel: sess.peerLabel,
+          shouldSaveToVault: sess.shouldSaveToVault,
+        });
+      } catch (err) {
+        setError(err.message || "Failed to decrypt relayed file.");
+        setActiveTransfer((prev) =>
+          prev && prev.id === transferId ? { ...prev, status: "failed" } : prev
+        );
+      }
+    },
+    [finalizeReceivedBlob]
+  );
+
   const handleIncomingSignal = useCallback(
     async (sig) => {
       const { from_peer_id: fromPeerId, transfer_id: transferId, signal_type: type, payload = {} } = sig;
@@ -323,6 +520,7 @@ export default function LanSharePage() {
           mimeType: payload.mime_type || "application/octet-stream",
           senderDeviceName: payload.sender_device_name || "Nearby Device",
           senderEmail: payload.sender_email || "",
+          ephemPubJwk: payload.ephem_pub_jwk || null,
         });
         setSaveIncomingToVault(Number(payload.size_bytes || 0) <= MAX_VAULT_SAVE_BYTES);
         return;
@@ -339,6 +537,7 @@ export default function LanSharePage() {
 
       if (type === "transfer_cancel") {
         setIncomingOffer((prev) => (prev?.transferId === transferId ? null : prev));
+        setRelayPermissionPrompt((prev) => (prev?.transferId === transferId ? null : prev));
         if (rxSessionRef.current?.transferId === transferId) {
           closeRtcSession(rxSessionRef);
           setActiveTransfer(null);
@@ -347,9 +546,19 @@ export default function LanSharePage() {
         return;
       }
 
+      if (type === "relay_ready") {
+        const sess = rxSessionRef.current;
+        if (!sess || sess.transferId !== transferId) return;
+        closeRtcSession(rxSessionRef);
+        await receiveFileViaEncryptedRelay({ sess, transferId, payload });
+        return;
+      }
+
       if (type === "transfer_accept") {
         const sess = txSessionRef.current;
         if (!sess || sess.transferId !== transferId) return;
+        sess.peerEphemeralPubJwk = payload.ephem_pub_jwk || null;
+
         const pc = new RTCPeerConnection(RTC_CONFIG);
         const dc = pc.createDataChannel("trustvault-lan", { ordered: true });
         dc.binaryType = "arraybuffer";
@@ -357,6 +566,38 @@ export default function LanSharePage() {
         sess.pc = pc;
         sess.channel = dc;
         sess.pendingCandidates = [];
+        sess.p2pOpened = false;
+
+        const triggerFirewallFallbackPrompt = (reasonMsg) => {
+          if (!txSessionRef.current || txSessionRef.current.transferId !== transferId || sess.p2pOpened) {
+            return;
+          }
+          const preserved = {
+            transferId,
+            toPeerId: fromPeerId,
+            targetPeer: sess.targetPeer,
+            file: sess.file,
+            peerLabel: sess.peerLabel,
+            myEphemeralPrivKey: sess.myEphemeralPrivKey,
+            peerEphemeralPubJwk: sess.peerEphemeralPubJwk,
+            reason: reasonMsg,
+          };
+          closeRtcSession(txSessionRef);
+          setActiveTransfer(null);
+
+          if (allowRelay && preserved.peerEphemeralPubJwk && preserved.file.size <= RELAY_MAX_BYTES) {
+            sendFileViaEncryptedRelay(preserved);
+          } else {
+            setRememberRelayCheck(false);
+            setRelayPermissionPrompt(preserved);
+          }
+        };
+
+        sess.connectTimer = setTimeout(() => {
+          triggerFirewallFallbackPrompt(
+            "Direct LAN P2P timed out (likely blocked by Windows/device firewall or Wi-Fi AP isolation)."
+          );
+        }, P2P_CONNECT_TIMEOUT_MS);
 
         pc.onicecandidate = (e) => {
           if (e.candidate) {
@@ -373,14 +614,19 @@ export default function LanSharePage() {
         };
 
         pc.onconnectionstatechange = () => {
-          if (pc.connectionState === "failed") {
-            setError("Direct LAN P2P connection failed. Check Wi-Fi firewall / client isolation.");
-            closeRtcSession(txSessionRef);
-            setActiveTransfer(null);
+          if (pc.connectionState === "failed" && !sess.p2pOpened) {
+            triggerFirewallFallbackPrompt(
+              "Direct LAN P2P connection failed due to device firewall or Wi-Fi AP isolation."
+            );
           }
         };
 
         dc.onopen = () => {
+          sess.p2pOpened = true;
+          if (sess.connectTimer) {
+            clearTimeout(sess.connectTimer);
+            sess.connectTimer = null;
+          }
           sendFileOverDataChannel(dc, sess.file, transferId, sess.peerLabel);
         };
 
@@ -446,7 +692,7 @@ export default function LanSharePage() {
         }
       }
     },
-    [closeRtcSession, sendFileOverDataChannel]
+    [allowRelay, closeRtcSession, receiveFileViaEncryptedRelay, sendFileOverDataChannel, sendFileViaEncryptedRelay]
   );
 
   // Heartbeat & signal polling loop on /lan
@@ -501,6 +747,12 @@ export default function LanSharePage() {
     setStoredDiscoverable(next);
   };
 
+  const handleToggleAllowRelay = () => {
+    const next = !allowRelay;
+    setAllowRelay(next);
+    setStoredAllowRelay(next);
+  };
+
   const handleSaveDeviceName = (e) => {
     e.preventDefault();
     const cleaned = deviceName.trim() || defaultName;
@@ -546,19 +798,26 @@ export default function LanSharePage() {
     }
 
     closeRtcSession(txSessionRef);
+    setRelayPermissionPrompt(null);
     const transferId =
       typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
         : `tx-${Date.now()}`;
     const peerLabel = `${targetPeer.device_name}${targetPeer.user_email ? ` (${targetPeer.user_email})` : ""}`;
+    const { privateKey: myEphemPriv, publicJwk: myEphemPubJwk } = await createEphemeralLanKeypair();
 
     txSessionRef.current = {
       transferId,
+      targetPeer,
       toPeerId: targetPeer.id,
       file,
       peerLabel,
+      myEphemeralPrivKey: myEphemPriv,
+      peerEphemeralPubJwk: null,
       pc: null,
       channel: null,
+      connectTimer: null,
+      p2pOpened: false,
       pendingCandidates: [],
     };
 
@@ -588,6 +847,7 @@ export default function LanSharePage() {
           mime_type: file.type || "application/octet-stream",
           sender_device_name: myPeer.device_name,
           sender_email: user?.email || "",
+          ephem_pub_jwk: myEphemPubJwk,
         },
       });
       setNotice(`Waiting for ${targetPeer.device_name} to accept "${file.name}"...`);
@@ -607,10 +867,17 @@ export default function LanSharePage() {
     closeRtcSession(rxSessionRef);
 
     const peerLabel = `${offer.senderDeviceName}${offer.senderEmail ? ` (${offer.senderEmail})` : ""}`;
+    const { privateKey: myEphemPriv, publicJwk: myEphemPubJwk } = await createEphemeralLanKeypair();
     const pc = new RTCPeerConnection(RTC_CONFIG);
     const rxSess = {
       transferId: offer.transferId,
       fromPeerId: offer.fromPeerId,
+      filename: offer.filename,
+      mimeType: offer.mimeType,
+      peerLabel,
+      shouldSaveToVault: shouldSave,
+      myEphemeralPrivKey: myEphemPriv,
+      peerEphemeralPubJwk: offer.ephemPubJwk || null,
       pc,
       channel: null,
       pendingCandidates: [],
@@ -645,10 +912,10 @@ export default function LanSharePage() {
     };
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "failed") {
-        setError("Direct LAN P2P connection failed. Check Wi-Fi firewall / AP isolation.");
-        closeRtcSession(rxSessionRef);
-        setActiveTransfer(null);
+      if (pc.connectionState === "failed" && rxSess.receivedBytes === 0) {
+        setNotice(
+          "Direct LAN P2P was blocked by firewall/AP isolation — waiting for sender's Encrypted Relay permission..."
+        );
       }
     };
 
@@ -697,7 +964,7 @@ export default function LanSharePage() {
         to_peer_id: offer.fromPeerId,
         transfer_id: offer.transferId,
         signal_type: "transfer_accept",
-        payload: { device_name: myPeer.device_name },
+        payload: { device_name: myPeer.device_name, ephem_pub_jwk: myEphemPubJwk },
       });
     } catch (err) {
       closeRtcSession(rxSessionRef);
@@ -901,6 +1168,82 @@ export default function LanSharePage() {
             </div>
           )}
 
+          {/* Firewall / AP Isolation Permission Prompt */}
+          {relayPermissionPrompt && (
+            <div className="lan-offer-banner" style={{ borderColor: "#f59e0b", background: "#fffbeb" }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 700, color: "#92400e", fontSize: "0.95rem" }}>
+                  Direct LAN P2P blocked by device firewall or Wi-Fi AP isolation
+                </div>
+                <div style={{ fontSize: "0.81rem", color: "#78350f", marginTop: 4, lineHeight: 1.45 }}>
+                  Browsers cannot disable OS/router firewalls directly. You can switch your Wi-Fi profile to{" "}
+                  <strong>Private</strong> (or disable AP Isolation), or allow{" "}
+                  <strong>End-to-End Encrypted Relay</strong> to send &ldquo;{relayPermissionPrompt.file.name}&rdquo;{" "}
+                  ({formatTransferBytes(relayPermissionPrompt.file.size)}) safely over HTTPS.
+                </div>
+                <label className="lan-save-vault-check" style={{ color: "#78350f" }}>
+                  <input
+                    type="checkbox"
+                    checked={rememberRelayCheck}
+                    onChange={(e) => setRememberRelayCheck(e.target.checked)}
+                  />
+                  <span>Always allow Firewall-Safe Encrypted Relay automatically on this device</span>
+                </label>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    const retryTarget = relayPermissionPrompt.targetPeer;
+                    const retryFile = relayPermissionPrompt.file;
+                    setRelayPermissionPrompt(null);
+                    if (retryTarget) startOutgoingOffer(retryTarget, retryFile);
+                  }}
+                >
+                  Retry Direct LAN
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={relayPermissionPrompt.file.size > RELAY_MAX_BYTES}
+                  onClick={() => {
+                    const pending = relayPermissionPrompt;
+                    if (rememberRelayCheck) {
+                      setAllowRelay(true);
+                      setStoredAllowRelay(true);
+                    }
+                    setRelayPermissionPrompt(null);
+                    sendFileViaEncryptedRelay(pending);
+                  }}
+                >
+                  <ShieldCheck size={14} />
+                  Allow Encrypted Relay &amp; Send
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => {
+                    if (myPeer?.id && relayPermissionPrompt.toPeerId) {
+                      api
+                        .lanSendSignal({
+                          from_peer_id: myPeer.id,
+                          to_peer_id: relayPermissionPrompt.toPeerId,
+                          transfer_id: relayPermissionPrompt.transferId,
+                          signal_type: "transfer_cancel",
+                          payload: {},
+                        })
+                        .catch(() => {});
+                    }
+                    setRelayPermissionPrompt(null);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Active transfer progress bar */}
           {activeTransfer && (
             <div className="lan-progress-card">
@@ -916,6 +1259,8 @@ export default function LanSharePage() {
                     {activeTransfer.status === "connecting" && "Establishing direct LAN tunnel..."}
                     {activeTransfer.status === "transferring" &&
                       `${formatTransferBytes(activeTransfer.transferredBytes)} / ${formatTransferBytes(activeTransfer.sizeBytes)} (${activeTransfer.progress}%)`}
+                    {activeTransfer.status === "relay_transferring" &&
+                      `Encrypted Relay: ${formatTransferBytes(activeTransfer.transferredBytes)} / ${formatTransferBytes(activeTransfer.sizeBytes)} (${activeTransfer.progress}%)`}
                     {activeTransfer.status === "completed" && "Transfer complete"}
                     {activeTransfer.status === "failed" && "Transfer interrupted"}
                   </div>
@@ -1094,6 +1439,20 @@ export default function LanSharePage() {
                   {copiedCode ? "Copied" : "Copy"}
                 </button>
               </div>
+
+              <label
+                className="lan-save-vault-check"
+                style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #f1f5f9", width: "100%" }}
+              >
+                <input
+                  type="checkbox"
+                  checked={allowRelay}
+                  onChange={handleToggleAllowRelay}
+                />
+                <span>
+                  Allow Firewall-Safe Encrypted Relay fallback when direct LAN P2P is blocked
+                </span>
+              </label>
             </div>
 
             <div className="doc-card lan-card">

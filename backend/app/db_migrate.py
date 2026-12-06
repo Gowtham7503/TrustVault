@@ -22,6 +22,7 @@ def init_database_and_triggers(app) -> None:
                 "lan_peers",
                 "lan_links",
                 "lan_signals",
+                "lan_relay_chunks",
             }
             with db.engine.begin() as conn:
                 existing_tables = {
@@ -105,7 +106,7 @@ def init_database_and_triggers(app) -> None:
                             DO $$
                             BEGIN
                                 IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-                                    REVOKE ALL ON TABLE public.users, public.sessions, public.folders, public.documents, public.document_shares, public.document_share_links, public.audit_logs, public.notifications, public.vault_saved_shares, public.lan_peers, public.lan_links, public.lan_signals FROM anon, authenticated;
+                                    REVOKE ALL ON TABLE public.users, public.sessions, public.folders, public.documents, public.document_shares, public.document_share_links, public.audit_logs, public.notifications, public.vault_saved_shares, public.lan_peers, public.lan_links, public.lan_signals, public.lan_relay_chunks FROM anon, authenticated;
                                 END IF;
                             END
                             $$;
