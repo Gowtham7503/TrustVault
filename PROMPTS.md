@@ -529,10 +529,11 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 ---
 
 ### Prompt 75
-> *"i have seen an intresting bug that the vault is crashed when i added two different permission containing folders i.e view and download also view only of same picture. now it showing the Request failed. check it"*
+> *"i have seen an intresting bug that the vault is crashed when i added two different permission containing folders i.e view and download also view only of same picture. now it showing the Request failed. check it / gstdasari01 this account vault is not working everything else did"*
 
 - **What we built**:
   1. **Fixed `DocumentShareLink.is_active` Vault 500 Crash**: `VaultSavedShare` lookups in [folders.py](backend/app/routes/folders.py) accessed `link.is_active` when listing pinned View-Only share links (`elif link and link.is_active:`), while `DocumentShareLink` in [models.py](backend/app/models.py) only computed `is_active` inside `to_dict()` without an `@property def is_active`. Added `@property def is_active` to both `DocumentShare` and `DocumentShareLink` in [models.py](backend/app/models.py), simplified [folders.py](backend/app/routes/folders.py) to use `share.is_active`, added defensive row guarding plus a global JSON `500` error handler in [__init__.py](backend/app/__init__.py), added exponential backoff on repeated polling errors in [liveSync.js](frontend/src/utils/liveSync.js) and [VaultPage.jsx](frontend/src/pages/VaultPage.jsx), and added `test_saving_download_and_view_links_of_same_file_into_two_folders` in [test_share_links.py](backend/tests/test_share_links.py).
+  2. **Eliminated PostgreSQL Startup DDL Deadlocks (`db_migrate.py`)**: During rolling Render deploys while `gstdasari01` (or other active clients) held `AccessShareLock` on `sessions` and `documents`, unconditional `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` / `ADD COLUMN` statements in [db_migrate.py](backend/app/db_migrate.py) triggered `psycopg2.errors.DeadlockDetected`, stalling deployment of the Vault fix. Updated PostgreSQL startup initialization in [db_migrate.py](backend/app/db_migrate.py) to inspect `pg_tables`, `information_schema.columns`, `pg_class.relrowsecurity`, `information_schema.role_table_grants`, and `pg_indexes` first and skip redundant DDL locks when already applied.
 
 ---
 
