@@ -594,6 +594,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   1. **Interactive Profile Photo Crop & Edit Modal (`AvatarCropModal.jsx`, `app.css`)**: Built [AvatarCropModal.jsx](frontend/src/components/AvatarCropModal.jsx) with a live circular crop preview (`.avatar-crop-stage`), drag-to-pan pointer controls, zoom slider and mouse-wheel zoom (`1.0x–3.0x`), `90°` rotation, reset framing, and HTML5 Canvas `512×512` export (`PNG` with `JPEG` fallback if > 4.5 MB) before uploading to `/api/auth/avatar`.
   2. **Profile View Modal & Pre-Upload Editing Flow (`AppShell.jsx`)**: Updated [AppShell.jsx](frontend/src/components/AppShell.jsx) so clicking the avatar/name header inside the profile dropdown or the **View Profile** button opens a full **Your Profile** card displaying a large framed profile photo, account metadata (name, email, role, E2EE status, join date), **Upload New Photo**, **Crop & Edit Photo** (allowing re-cropping the existing photo too), and **Remove**, with every newly selected image opening the crop editor before saving.
 
+### Prompt 85
+> *"add a scroll feature to the options when i click on profile."*
+
+- **What we built**:
+  - **Scrollable Profile Menu Overlay (`app.css`)**: Updated `.profile-overlay` in [app.css](frontend/src/styles/app.css) with `max-height: calc(100vh - 84px)`, `overflow-y: auto`, `overscroll-behavior: contain`, responsive width `min(320px, calc(100vw - 24px))`, and thin scrollbar styling so all profile options, notifications, and account actions scroll cleanly within any viewport height.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
