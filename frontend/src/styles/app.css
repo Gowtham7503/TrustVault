@@ -809,6 +809,26 @@
   color: var(--danger-600);
 }
 
+.drive-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.drive-clipboard-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  padding: 4px 10px 4px 12px;
+  font-size: 0.8rem;
+  color: var(--ink-800);
+}
+
 .drive-section-label {
   display: inline-flex;
   align-items: center;
@@ -848,6 +868,7 @@
 
 .drive-row {
   cursor: pointer;
+  user-select: none;
   transition: background 0.1s ease;
 }
 
@@ -2079,11 +2100,17 @@
 
 .fm-grid-item {
   cursor: pointer;
+  user-select: none;
 }
 
 .fm-grid-item--selected {
   border-color: var(--hero-indigo);
   background: #f5f3ff;
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.18);
+}
+
+.fm-item--cut {
+  opacity: 0.52;
 }
 
 .fm-hint-bar {

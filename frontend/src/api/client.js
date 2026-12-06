@@ -110,6 +110,8 @@ export const api = {
   getDocument: (id) => apiRequest(`/api/documents/${id}`),
   updateDocument: (id, payload) =>
     apiRequest(`/api/documents/${id}`, { method: "PATCH", body: payload }),
+  copyDocument: (id, payload = {}) =>
+    apiRequest(`/api/documents/${id}/copy`, { method: "POST", body: payload }),
   deleteDocument: (id) =>
     apiRequest(`/api/documents/${id}`, { method: "DELETE" }),
   listTrash: () => apiRequest("/api/documents/trash"),

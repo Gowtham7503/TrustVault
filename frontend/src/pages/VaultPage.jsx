@@ -6,6 +6,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clipboard,
+  Copy,
   Download,
   Edit3,
   Eye,
@@ -20,6 +22,7 @@ import {
   Lock,
   MoreVertical,
   RotateCcw,
+  Scissors,
   ShieldCheck,
   Trash2,
   Upload,
@@ -57,6 +60,7 @@ function HierarchyTreeBranch({
   collapsedMap,
   onToggleCollapse,
   onSelectFolder,
+  onHighlightDoc,
   onSelectDoc,
   onContextMenu,
 }) {
@@ -113,6 +117,7 @@ function HierarchyTreeBranch({
                 collapsedMap={collapsedMap}
                 onToggleCollapse={onToggleCollapse}
                 onSelectFolder={onSelectFolder}
+                onHighlightDoc={onHighlightDoc}
                 onSelectDoc={onSelectDoc}
                 onContextMenu={onContextMenu}
               />
@@ -133,8 +138,12 @@ function HierarchyTreeBranch({
             <button
               type="button"
               className="fm-tree-btn"
-              onClick={() => onSelectDoc(doc)}
-              title={`${doc.title} (${doc.original_filename})`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onHighlightDoc) onHighlightDoc(doc);
+              }}
+              onDoubleClick={() => onSelectDoc(doc)}
+              title={`${doc.title} (${doc.original_filename}) — Double-click to preview`}
             >
               <FileText size={14} />
               <span className="fm-tree-label">{doc.title}</span>
@@ -180,8 +189,11 @@ export default function VaultPage({ trashMode = false }) {
   const [viewMode, setViewMode] = useState("list"); // 'list' or 'grid'
   const [dragging, setDragging] = useState(false);
 
-  // Drive-style single selection state: { type: 'folder' | 'file', item }
+  // Drive-style single-tap highlight state: { type: 'folder' | 'file' | 'shortcut', item }
   const [selectedItem, setSelectedItem] = useState(null);
+  // Keyboard clipboard state (Ctrl+C / Ctrl+X / Ctrl+V): { mode: 'copy' | 'cut', doc }
+  const [clipboardItem, setClipboardItem] = useState(null);
+  const [pastingClipboard, setPastingClipboard] = useState(false);
 
   // Modals state
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -228,7 +240,7 @@ export default function VaultPage({ trashMode = false }) {
     e.stopPropagation();
     setSelectedItem({ type, item });
     const menuWidth = 210;
-    const menuHeight = type === "folder" ? 150 : 270;
+    const menuHeight = type === "folder" ? 150 : 340;
     const x = Math.min(e.clientX, window.innerWidth - menuWidth - 12);
     const y = Math.min(e.clientY, window.innerHeight - menuHeight - 12);
     setContextMenu({ x: Math.max(12, x), y: Math.max(12, y), type, item });
@@ -637,6 +649,149 @@ export default function VaultPage({ trashMode = false }) {
     }
   };
 
+  const stageCopyDoc = useCallback((doc) => {
+    if (!doc || doc.is_shortcut) {
+      setError("Saved shortcuts are view-only and cannot be copied.");
+      return;
+    }
+    setError("");
+    setClipboardItem({ mode: "copy", doc });
+    setNotice(`Copied "${doc.title}". Navigate to any folder and press Ctrl+V to paste.`);
+  }, []);
+
+  const stageCutDoc = useCallback((doc) => {
+    if (!doc || doc.is_shortcut) {
+      setError("Saved shortcuts are view-only and cannot be cut.");
+      return;
+    }
+    setError("");
+    setClipboardItem({ mode: "cut", doc });
+    setNotice(`Cut "${doc.title}". Navigate to a folder and press Ctrl+V to move.`);
+  }, []);
+
+  const handlePasteClipboard = useCallback(async () => {
+    if (trashMode || !clipboardItem || pastingClipboard) return;
+    const targetFolderLabel = breadcrumbs[breadcrumbs.length - 1]?.name || "My Vault";
+    setPastingClipboard(true);
+    setError("");
+    setNotice("");
+    try {
+      if (clipboardItem.mode === "cut") {
+        if ((clipboardItem.doc.folder_id || null) === (currentFolderId || null)) {
+          setClipboardItem(null);
+          setNotice(`"${clipboardItem.doc.title}" is already in ${targetFolderLabel}.`);
+          return;
+        }
+        await api.updateDocument(clipboardItem.doc.id, {
+          folder_id: currentFolderId || null,
+        });
+        setClipboardItem(null);
+        setNotice(`Moved "${clipboardItem.doc.title}" into ${targetFolderLabel}.`);
+      } else {
+        const res = await api.copyDocument(clipboardItem.doc.id, {
+          folder_id: currentFolderId || null,
+        });
+        const createdTitle = res?.document?.title || clipboardItem.doc.title;
+        setNotice(`Pasted "${createdTitle}" into ${targetFolderLabel}.`);
+      }
+      await fetchHierarchy(routePath, true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPastingClipboard(false);
+    }
+  }, [trashMode, clipboardItem, pastingClipboard, breadcrumbs, currentFolderId, fetchHierarchy, routePath]);
+
+  useEffect(() => {
+    if (trashMode) return undefined;
+    const anyModalOpen = Boolean(
+      newFolderOpen ||
+        renameTarget ||
+        uploadModalOpen ||
+        moveDoc ||
+        shareDoc ||
+        viewerDoc ||
+        auditDoc ||
+        contextMenu
+    );
+    if (anyModalOpen) return undefined;
+
+    const handleKeyDown = (e) => {
+      const target = e.target;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (clipboardItem) {
+          setClipboardItem(null);
+        } else if (selectedItem) {
+          setSelectedItem(null);
+        }
+        return;
+      }
+
+      const isMod = e.ctrlKey || e.metaKey;
+      if (!isMod || e.altKey) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "c") {
+        const textSel = window.getSelection?.()?.toString()?.trim();
+        if (textSel) return;
+        if (selectedItem?.type === "file") {
+          e.preventDefault();
+          stageCopyDoc(selectedItem.item);
+        } else if (selectedItem?.type === "shortcut") {
+          e.preventDefault();
+          setError("Saved shortcuts are view-only and cannot be copied.");
+        } else if (selectedItem?.type === "folder") {
+          e.preventDefault();
+          setError("Highlight a file to copy with Ctrl+C.");
+        }
+      } else if (key === "x") {
+        if (selectedItem?.type === "file") {
+          e.preventDefault();
+          stageCutDoc(selectedItem.item);
+        } else if (selectedItem?.type === "shortcut") {
+          e.preventDefault();
+          setError("Saved shortcuts are view-only and cannot be cut.");
+        } else if (selectedItem?.type === "folder") {
+          e.preventDefault();
+          setError("Highlight a file to cut with Ctrl+X.");
+        }
+      } else if (key === "v") {
+        if (clipboardItem) {
+          e.preventDefault();
+          handlePasteClipboard();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    trashMode,
+    newFolderOpen,
+    renameTarget,
+    uploadModalOpen,
+    moveDoc,
+    shareDoc,
+    viewerDoc,
+    auditDoc,
+    contextMenu,
+    selectedItem,
+    clipboardItem,
+    stageCopyDoc,
+    stageCutDoc,
+    handlePasteClipboard,
+  ]);
+
   const currentFolderName = breadcrumbs[breadcrumbs.length - 1]?.name || "My Vault";
 
   const toggleCollapse = (folderId) => {
@@ -655,6 +810,7 @@ export default function VaultPage({ trashMode = false }) {
         collapsedMap={collapsedMap}
         onToggleCollapse={toggleCollapse}
         onSelectFolder={navigateToFolder}
+        onHighlightDoc={(doc) => setSelectedItem({ type: "file", item: doc })}
         onSelectDoc={(doc) => setViewerDoc(doc)}
         onContextMenu={openContextMenu}
       />
@@ -749,115 +905,7 @@ export default function VaultPage({ trashMode = false }) {
           )}
         </div>
 
-        {/* Drive-style Contextual Selection Action Pill Bar */}
-        {!trashMode && selectedItem ? (
-          <div className="drive-selection-bar" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="drive-sel-close"
-              onClick={() => setSelectedItem(null)}
-              title="Clear selection"
-            >
-              <X size={16} />
-            </button>
-            <span className="drive-sel-count">1 selected</span>
-            <div className="drive-sel-divider" />
-
-            {selectedItem.type === "folder" ? (
-              <>
-                <button
-                  type="button"
-                  className="drive-sel-action"
-                  onClick={() => navigateToFolder(selectedItem.item.id)}
-                  title="Open folder"
-                >
-                  <FolderOpen size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="drive-sel-action"
-                  onClick={() => {
-                    setRenameTarget(selectedItem.item);
-                    setRenameValue(selectedItem.item.name);
-                  }}
-                  title="Rename folder"
-                >
-                  <Edit3 size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="drive-sel-action drive-sel-action--danger"
-                  onClick={() => handleDeleteFolder(selectedItem.item)}
-                  title="Delete folder"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="drive-sel-action"
-                  onClick={() => setViewerDoc(selectedItem.item)}
-                  title="Preview"
-                >
-                  <Eye size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="drive-sel-action"
-                  onClick={() => setShareDoc(selectedItem.item)}
-                  title="Share & Create Link"
-                >
-                  <UserPlus size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="drive-sel-action"
-                  onClick={() => handleDownloadDoc(selectedItem.item)}
-                  title="Download"
-                >
-                  <Download size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="drive-sel-action"
-                  onClick={() => {
-                    setMoveDoc(selectedItem.item);
-                    setMoveDestId(selectedItem.item.folder_id || "");
-                  }}
-                  title="Move to folder"
-                >
-                  <FolderInput size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="drive-sel-action"
-                  onClick={() => setAuditDoc(selectedItem.item)}
-                  title="Audit Trail"
-                >
-                  <ShieldCheck size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="drive-sel-action"
-                  onClick={() => handleTrashDoc(selectedItem.item)}
-                  title="Move to Trash"
-                >
-                  <Archive size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="drive-sel-action drive-sel-action--danger"
-                  onClick={() => handleDeleteDoc(selectedItem.item)}
-                  title="Permanent Delete"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </>
-            )}
-          </div>
-        ) : (
+        <div className="drive-section-header">
           <div className="drive-section-label">
             <ChevronDown size={15} />
             <span>
@@ -868,7 +916,34 @@ export default function VaultPage({ trashMode = false }) {
                   : "Vault Hierarchy"}
             </span>
           </div>
-        )}
+
+          {!trashMode && clipboardItem && (
+            <div className="drive-clipboard-pill" onClick={(e) => e.stopPropagation()}>
+              {clipboardItem.mode === "cut" ? <Scissors size={13} /> : <Copy size={13} />}
+              <span>
+                {clipboardItem.mode === "cut" ? "Cut:" : "Copied:"} <strong>{clipboardItem.doc.title}</strong>
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handlePasteClipboard}
+                disabled={pastingClipboard}
+                title="Paste into current folder (Ctrl+V)"
+              >
+                <Clipboard size={13} />
+                {pastingClipboard ? "Pasting..." : "Paste (Ctrl+V)"}
+              </button>
+              <button
+                type="button"
+                className="drive-sel-close"
+                onClick={() => setClipboardItem(null)}
+                title="Clear clipboard (Esc)"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+        </div>
 
         {error && <div className="alert alert-error">{error}</div>}
         {notice && <div className="alert alert-success">{notice}</div>}
@@ -1029,10 +1104,12 @@ export default function VaultPage({ trashMode = false }) {
                   const isShared = (doc.active_share_count || 0) > 0;
                   const isSelected =
                     selectedItem?.type === "file" && selectedItem?.item?.id === doc.id;
+                  const isCut =
+                    clipboardItem?.mode === "cut" && clipboardItem?.doc?.id === doc.id;
                   return (
                     <tr
                       key={doc.id}
-                      className={`drive-row ${isSelected ? "selected" : ""}`}
+                      className={`drive-row ${isSelected ? "selected" : ""} ${isCut ? "fm-item--cut" : ""}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedItem({ type: "file", item: doc });
@@ -1085,12 +1162,20 @@ export default function VaultPage({ trashMode = false }) {
                   );
                 })}
 
-                {filteredShortcuts.map((doc) => (
-                  <tr
-                    key={`sc-${doc.shortcut_id}`}
-                    className="drive-row"
-                    onDoubleClick={() => setViewerDoc(doc)}
-                  >
+                {filteredShortcuts.map((doc) => {
+                  const isSelected =
+                    selectedItem?.type === "shortcut" &&
+                    selectedItem?.item?.shortcut_id === doc.shortcut_id;
+                  return (
+                    <tr
+                      key={`sc-${doc.shortcut_id}`}
+                      className={`drive-row ${isSelected ? "selected" : ""}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedItem({ type: "shortcut", item: doc });
+                      }}
+                      onDoubleClick={() => setViewerDoc(doc)}
+                    >
                     <td>
                       <div className="drive-name-cell">
                         <span className="fm-mini-icon fm-mini-icon--file">
@@ -1117,14 +1202,18 @@ export default function VaultPage({ trashMode = false }) {
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        onClick={() => handleRemoveShortcut(doc)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRemoveShortcut(doc);
+                        }}
                         title="Remove shortcut from Vault"
                       >
                         <X size={14} />
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           ) : (
@@ -1168,9 +1257,11 @@ export default function VaultPage({ trashMode = false }) {
                 const isShared = (doc.active_share_count || 0) > 0;
                 const isSelected =
                   selectedItem?.type === "file" && selectedItem?.item?.id === doc.id;
+                const isCut =
+                  clipboardItem?.mode === "cut" && clipboardItem?.doc?.id === doc.id;
                 return (
                   <div
-                    className={`doc-card fm-grid-item ${isSelected ? "fm-grid-item--selected" : ""}`}
+                    className={`doc-card fm-grid-item ${isSelected ? "fm-grid-item--selected" : ""} ${isCut ? "fm-item--cut" : ""}`}
                     key={doc.id}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1201,30 +1292,39 @@ export default function VaultPage({ trashMode = false }) {
                 );
               })}
 
-              {filteredShortcuts.map((doc) => (
-                <div
-                  className="doc-card fm-grid-item"
-                  key={`sc-${doc.shortcut_id}`}
-                  onDoubleClick={() => setViewerDoc(doc)}
-                >
-                  <div className="doc-card-top">
-                    <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-                      <div className="doc-folder-badge doc-folder-badge--blue">
-                        <FileText size={20} />
-                      </div>
-                      <div>
-                        <h3 className="doc-title">{doc.title}</h3>
-                        <div className="doc-meta">
-                          <span>Shared by {doc.owner_email}</span>
-                          <span>&bull;</span>
-                          <span>{formatBytes(doc.size_bytes)}</span>
+              {filteredShortcuts.map((doc) => {
+                const isSelected =
+                  selectedItem?.type === "shortcut" &&
+                  selectedItem?.item?.shortcut_id === doc.shortcut_id;
+                return (
+                  <div
+                    className={`doc-card fm-grid-item ${isSelected ? "fm-grid-item--selected" : ""}`}
+                    key={`sc-${doc.shortcut_id}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedItem({ type: "shortcut", item: doc });
+                    }}
+                    onDoubleClick={() => setViewerDoc(doc)}
+                  >
+                    <div className="doc-card-top">
+                      <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                        <div className="doc-folder-badge doc-folder-badge--blue">
+                          <FileText size={20} />
+                        </div>
+                        <div>
+                          <h3 className="doc-title">{doc.title}</h3>
+                          <div className="doc-meta">
+                            <span>Shared by {doc.owner_email}</span>
+                            <span>&bull;</span>
+                            <span>{formatBytes(doc.size_bytes)}</span>
+                          </div>
                         </div>
                       </div>
+                      <span className="badge badge-view">Saved View-Only</span>
                     </div>
-                    <span className="badge badge-view">Saved View-Only</span>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1595,6 +1695,30 @@ export default function VaultPage({ trashMode = false }) {
               >
                 <UserPlus size={15} />
                 <span>Share &amp; Create Link</span>
+              </button>
+              <button
+                type="button"
+                className="fm-ctx-item"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  stageCopyDoc(target);
+                }}
+              >
+                <Copy size={15} />
+                <span>Copy (Ctrl+C)</span>
+              </button>
+              <button
+                type="button"
+                className="fm-ctx-item"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  stageCutDoc(target);
+                }}
+              >
+                <Scissors size={15} />
+                <span>Cut (Ctrl+X)</span>
               </button>
               <button
                 type="button"

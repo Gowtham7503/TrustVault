@@ -147,3 +147,46 @@ def test_trash_bin_restore_empty_and_permanent_delete(app):
     assert emp.status_code == 200
     assert emp.get_json()["deleted_count"] == 1
     assert len(os.listdir(app.config["UPLOAD_DIR"])) == 0
+
+
+def test_copy_and_move_document_across_folders(app):
+    alice, _ = register_user(app, "alice-copy@example.com", full_name="Alice Copy")
+    bob, _ = register_user(app, "bob-copy@example.com", full_name="Bob Copy")
+
+    target_folder = alice.post("/api/folders", json={"name": "Copies"}).get_json()["folder"]
+    doc = alice.post(
+        "/api/documents",
+        data={"title": "Contract", "file": (io.BytesIO(b"signed contract"), "contract.txt")},
+        content_type="multipart/form-data",
+    ).get_json()["document"]
+
+    # Copying in the same folder prefixes "Copy of "
+    same_folder_copy = alice.post(f"/api/documents/{doc['id']}/copy", json={"folder_id": None})
+    assert same_folder_copy.status_code == 201
+    copy1 = same_folder_copy.get_json()["document"]
+    assert copy1["id"] != doc["id"]
+    assert copy1["title"] == "Copy of Contract"
+    assert copy1["folder_id"] is None
+
+    # Copying into another folder keeps original title and duplicates the blob independently
+    folder_copy = alice.post(
+        f"/api/documents/{doc['id']}/copy",
+        json={"folder_id": target_folder["id"]},
+    )
+    assert folder_copy.status_code == 201
+    copy2 = folder_copy.get_json()["document"]
+    assert copy2["title"] == "Contract"
+    assert copy2["folder_id"] == target_folder["id"]
+    assert len(os.listdir(app.config["UPLOAD_DIR"])) == 3
+
+    # Non-owner cannot copy Alice's file
+    assert bob.post(f"/api/documents/{doc['id']}/copy", json={}).status_code == 403
+
+    # Moving (Cut + Paste) updates folder_id without leaving a duplicate
+    moved = alice.patch(
+        f"/api/documents/{copy1['id']}",
+        json={"folder_id": target_folder["id"]},
+    )
+    assert moved.status_code == 200
+    assert moved.get_json()["document"]["folder_id"] == target_folder["id"]
+    assert len(os.listdir(app.config["UPLOAD_DIR"])) == 3

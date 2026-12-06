@@ -14,6 +14,7 @@ from ..services.storage_service import (
     StorageQuotaExceededError,
     build_stored_file_response,
     delete_stored_file,
+    duplicate_stored_file,
     infer_mime_type,
     resolve_non_e2ee_view_mime,
     sanitize_display_filename,
@@ -244,6 +245,102 @@ def update_document(doc_id: str):
 
     db.session.commit()
     return jsonify({"document": doc.to_dict(include_share_count=True)}), 200
+
+
+@documents_bp.route("/<doc_id>/copy", methods=["POST"])
+@require_auth
+def copy_document(doc_id: str):
+    """Duplicate an owned Vault document (and its encrypted blob) into a target folder."""
+    doc = db.session.get(Document, doc_id)
+    if not doc:
+        return jsonify({"error": "Document not found"}), 404
+    if doc.trashed_at is not None:
+        return jsonify({"error": "Restore the file from Trash before copying it"}), 400
+
+    user = g.current_user
+    if doc.owner_id != user.id:
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="ACCESS_DENIED",
+            document_id=doc.id,
+            document_title=doc.title,
+            document_owner_id=doc.owner_id,
+            details={"endpoint": "copy", "reason": "owner_only", "ip": _client_ip()},
+            commit=True,
+        )
+        return jsonify({"error": "Only the document owner can copy this document"}), 403
+
+    data = request.get_json(silent=True) or {}
+    target_folder_id = (data.get("folder_id") or "").strip() or None
+    if target_folder_id:
+        target_folder = db.session.get(Folder, target_folder_id)
+        if not target_folder:
+            return jsonify({"error": "Target folder not found"}), 404
+        if target_folder.owner_id != user.id:
+            return jsonify({"error": "Cannot copy a document into another user's folder"}), 403
+
+    try:
+        storage_filename, size_bytes, sha256_hex = duplicate_stored_file(
+            doc.storage_filename,
+            owner_id=user.id,
+            content_type=doc.mime_type or "application/octet-stream",
+        )
+    except StorageQuotaExceededError as exc:
+        return jsonify({"error": str(exc)}), 413
+    except FileNotFoundError:
+        return jsonify({"error": "Source file is unavailable in storage"}), 404
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    custom_title = (data.get("title") or "").strip()[:255]
+    if custom_title:
+        copy_title = custom_title
+    elif target_folder_id == doc.folder_id:
+        copy_title = f"Copy of {doc.title}"[:255]
+    else:
+        copy_title = doc.title
+
+    copied = Document(
+        owner_id=user.id,
+        folder_id=target_folder_id,
+        title=copy_title,
+        original_filename=doc.original_filename,
+        storage_filename=storage_filename,
+        mime_type=doc.mime_type,
+        size_bytes=size_bytes,
+        sha256_checksum=sha256_hex,
+        is_e2ee=doc.is_e2ee,
+        encryption_alg=doc.encryption_alg,
+        encryption_iv=doc.encryption_iv,
+        owner_wrapped_dek=doc.owner_wrapped_dek,
+        plaintext_sha256=doc.plaintext_sha256,
+    )
+    try:
+        db.session.add(copied)
+        db.session.flush()
+        record_audit_event(
+            actor_id=user.id,
+            actor_email=user.email,
+            action="UPLOAD",
+            document_id=copied.id,
+            document_title=copied.title,
+            document_owner_id=copied.owner_id,
+            details={
+                "copied_from": doc.id,
+                "folder_id": target_folder_id,
+                "filename": copied.original_filename,
+                "size_bytes": copied.size_bytes,
+                "ip": _client_ip(),
+            },
+        )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        delete_stored_file(storage_filename)
+        raise
+
+    return jsonify({"document": copied.to_dict(include_share_count=True)}), 201
 
 
 @documents_bp.route("/<doc_id>/view", methods=["GET"])
