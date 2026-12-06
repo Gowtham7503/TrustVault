@@ -512,6 +512,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 73
+> *"you didn't got me the image should get zoomed in as the top overlay and should display the image in the large size leaving all the other stuff as shadow behind"*
+
+- **What we built**:
+  1. **Top-Overlay Lightbox Zoom View (`viewer-lightbox-backdrop`)**: Updated [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) and [app.css](frontend/src/styles/app.css) so clicking the `Fit Screen` button (or clicking/tapping an image preview) launches a floating top Lightbox overlay over a dark blurred shadow (`rgba(2, 6, 23, 0.9)` + `blur(8px)`) dimming everything behind it. Photos, PDFs, videos, audio, Word, PowerPoint, Excel, and text render at large zoomed size (`max-width: 94vw`, `max-height: 86dvh`, `object-fit: contain`) with minimal floating header controls (`Close` / `Escape` / backdrop tap) while preserving `ProtectedViewOnlyShell` watermarks and capture guards on View-Only files.
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`

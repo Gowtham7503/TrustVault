@@ -84,7 +84,7 @@ function drawWatermarkOnCanvas(ctx, width, height, text) {
   ctx.restore();
 }
 
-function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, children }) {
+function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, minimalOverlay = false, children }) {
   const [curtainReason, setCurtainReason] = useState("");
   const [holdLockEnabled, setHoldLockEnabled] = useState(false);
   const [holdingReveal, setHoldingReveal] = useState(false);
@@ -205,43 +205,45 @@ function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, childre
       onTouchCancel={revealStop}
       style={{
         position: "relative",
-        background: "#0f172a",
-        borderRadius: 12,
-        padding: 12,
+        background: minimalOverlay ? "transparent" : "#0f172a",
+        borderRadius: minimalOverlay ? 0 : 12,
+        padding: minimalOverlay ? 0 : 12,
         overflow: "hidden",
       }}
     >
-      <div
-        style={{
-          fontSize: "0.75rem",
-          color: "#cbd5e1",
-          marginBottom: 8,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 6,
-        }}
-      >
-        <span>{label}</span>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <span>{watermarkText}</span>
-          <button
-            type="button"
-            className={`btn btn-sm ${holdLockEnabled ? "btn-primary" : "btn-secondary"}`}
-            style={{ padding: "3px 8px", fontSize: "0.7rem" }}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              setHoldingReveal(false);
-              setHoldLockEnabled((prev) => !prev);
-            }}
-            title="Require pressing and holding to view content on mobile or desktop"
-          >
-            {holdLockEnabled ? "Hold-to-View: ON" : "Hold-to-View: OFF"}
-          </button>
+      {!minimalOverlay && (
+        <div
+          style={{
+            fontSize: "0.75rem",
+            color: "#cbd5e1",
+            marginBottom: 8,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 6,
+          }}
+        >
+          <span>{label}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <span>{watermarkText}</span>
+            <button
+              type="button"
+              className={`btn btn-sm ${holdLockEnabled ? "btn-primary" : "btn-secondary"}`}
+              style={{ padding: "3px 8px", fontSize: "0.7rem" }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setHoldingReveal(false);
+                setHoldLockEnabled((prev) => !prev);
+              }}
+              title="Require pressing and holding to view content on mobile or desktop"
+            >
+              {holdLockEnabled ? "Hold-to-View: ON" : "Hold-to-View: OFF"}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       <div style={{ display: isShielded ? "none" : "block" }}>
         {children}
@@ -283,21 +285,23 @@ function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, childre
         </div>
       )}
 
-      <div
-        style={{
-          marginTop: 8,
-          fontSize: "0.7rem",
-          color: "#94a3b8",
-          textAlign: "center",
-        }}
-      >
-        Forensically watermarked for your account. Copy, print, app-switch &amp; multi-touch gestures are blocked; OS hardware screenshot buttons remain controlled by your device.
-      </div>
+      {!minimalOverlay && (
+        <div
+          style={{
+            marginTop: 8,
+            fontSize: "0.7rem",
+            color: "#94a3b8",
+            textAlign: "center",
+          }}
+        >
+          Forensically watermarked for your account. Copy, print, app-switch &amp; multi-touch gestures are blocked; OS hardware screenshot buttons remain controlled by your device.
+        </div>
+      )}
     </div>
   );
 }
 
-function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScreen = true }) {
+function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, inLightbox = false }) {
   const containerRef = useRef(null);
   const [rendering, setRendering] = useState(true);
   const [renderError, setRenderError] = useState("");
@@ -331,9 +335,9 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScr
         const outputScale = Math.min(window.devicePixelRatio || 1, 1.5);
         const availableWidth = Math.max(
           260,
-          container.clientWidth ? container.clientWidth - 20 : 680
+          container.clientWidth ? container.clientWidth - 20 : (inLightbox ? 1040 : 680)
         );
-        const maxScale = 1.45;
+        const maxScale = inLightbox ? 1.85 : 1.45;
 
         for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber += 1) {
           if (!active) break;
@@ -410,12 +414,12 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScr
       )}
       <div
         ref={containerRef}
-        className={fitScreen ? "viewer-media-scroll viewer-pdf-wrap--fit" : "viewer-media-scroll"}
+        className={inLightbox ? "viewer-lightbox-scroll" : "viewer-media-scroll"}
         style={{
           overflowY: "auto",
           touchAction: protectedView ? "pan-y" : "auto",
-          padding: "10px",
-          background: "#e2e8f0",
+          padding: inLightbox ? "14px" : "10px",
+          background: inLightbox ? "rgba(15, 23, 42, 0.6)" : "#e2e8f0",
           borderRadius: 10,
         }}
       />
@@ -425,9 +429,11 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScr
   if (!protectedView) {
     return (
       <div>
-        <div style={{ fontSize: "0.75rem", color: "#64748b", marginBottom: 8 }}>
-          PDF Preview ({pageCount || "..."} page{pageCount === 1 ? "" : "s"})
-        </div>
+        {!inLightbox && (
+          <div style={{ fontSize: "0.75rem", color: "#64748b", marginBottom: 8 }}>
+            PDF Preview ({pageCount || "..."} page{pageCount === 1 ? "" : "s"})
+          </div>
+        )}
         {pdfBody}
       </div>
     );
@@ -437,13 +443,14 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScr
     <ProtectedViewOnlyShell
       label={`View-Only Protected PDF (${pageCount || "..."} page${pageCount === 1 ? "" : "s"})`}
       watermarkText={watermarkText}
+      minimalOverlay={inLightbox}
     >
       {pdfBody}
     </ProtectedViewOnlyShell>
   );
 }
 
-function ProtectedViewOnlyImageViewer({ imageData, watermarkText, fitScreen = true }) {
+function ProtectedViewOnlyImageViewer({ imageData, watermarkText, inLightbox = false, onRequestZoom }) {
   const canvasRef = useRef(null);
   const [renderError, setRenderError] = useState("");
 
@@ -507,8 +514,13 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText, fitScreen = tr
     <ProtectedViewOnlyShell
       label="View-Only Protected Image (App-Switch & Save Blocked)"
       watermarkText={watermarkText}
+      minimalOverlay={inLightbox}
     >
-      <div style={{ textAlign: "center" }}>
+      <div
+        style={{ textAlign: "center", cursor: !inLightbox && onRequestZoom ? "zoom-in" : "default" }}
+        onClick={!inLightbox && onRequestZoom ? onRequestZoom : undefined}
+        title={!inLightbox && onRequestZoom ? "Click to zoom image on screen" : undefined}
+      >
         {renderError && (
           <div className="alert alert-error">
             <span>{renderError}</span>
@@ -516,9 +528,9 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText, fitScreen = tr
         )}
         <canvas
           ref={canvasRef}
-          className={fitScreen ? "viewer-fit-media viewer-fit-media--active" : "viewer-fit-media"}
+          className={inLightbox ? "viewer-lightbox-media" : "viewer-fit-media"}
           style={{
-            borderRadius: 8,
+            borderRadius: inLightbox ? 10 : 8,
             display: "block",
             margin: "0 auto",
             pointerEvents: "none",
@@ -529,21 +541,27 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText, fitScreen = tr
   );
 }
 
-function ProtectedViewOnlyTextViewer({ textContent, watermarkText }) {
+function ProtectedViewOnlyTextViewer({ textContent, watermarkText, inLightbox = false }) {
   return (
     <ProtectedViewOnlyShell
       label="View-Only Protected Text (Copy, Print & App-Switch Blocked)"
       watermarkText={watermarkText}
+      minimalOverlay={inLightbox}
     >
       <div style={{ position: "relative" }}>
-        <pre className="viewer-pre" style={{ margin: 0 }}>{textContent}</pre>
+        <pre
+          className={inLightbox ? "viewer-pre viewer-lightbox-doc-scroll" : "viewer-pre"}
+          style={{ margin: 0 }}
+        >
+          {textContent}
+        </pre>
         <WatermarkOverlay watermarkText={watermarkText} lightText />
       </div>
     </ProtectedViewOnlyShell>
   );
 }
 
-function ProtectedViewOnlyVideoViewer({ mediaUrl, watermarkText, fitScreen = true }) {
+function ProtectedViewOnlyVideoViewer({ mediaUrl, watermarkText, inLightbox = false }) {
   const videoRef = useRef(null);
   const handleCurtain = (shielded) => {
     if (shielded && videoRef.current && !videoRef.current.paused) {
@@ -556,6 +574,7 @@ function ProtectedViewOnlyVideoViewer({ mediaUrl, watermarkText, fitScreen = tru
       label="View-Only Protected Video (Download & Capture Protected)"
       watermarkText={watermarkText}
       onCurtainChange={handleCurtain}
+      minimalOverlay={inLightbox}
     >
       <div style={{ position: "relative", textAlign: "center" }}>
         <video
@@ -567,7 +586,7 @@ function ProtectedViewOnlyVideoViewer({ mediaUrl, watermarkText, fitScreen = tru
           disablePictureInPicture
           disableRemotePlayback
           onContextMenu={(e) => e.preventDefault()}
-          className={fitScreen ? "viewer-fit-media viewer-fit-media--active" : "viewer-fit-media"}
+          className={inLightbox ? "viewer-lightbox-media" : "viewer-fit-media"}
           style={{
             width: "100%",
             borderRadius: 10,
@@ -580,7 +599,7 @@ function ProtectedViewOnlyVideoViewer({ mediaUrl, watermarkText, fitScreen = tru
   );
 }
 
-function ProtectedViewOnlyAudioViewer({ mediaUrl, title, watermarkText }) {
+function ProtectedViewOnlyAudioViewer({ mediaUrl, title, watermarkText, inLightbox = false }) {
   const audioRef = useRef(null);
   const handleCurtain = (shielded) => {
     if (shielded && audioRef.current && !audioRef.current.paused) {
@@ -593,16 +612,18 @@ function ProtectedViewOnlyAudioViewer({ mediaUrl, title, watermarkText }) {
       label="View-Only Protected Audio (Downloads Disabled)"
       watermarkText={watermarkText}
       onCurtainChange={handleCurtain}
+      minimalOverlay={inLightbox}
     >
       <div
         style={{
           background: "#1e293b",
-          borderRadius: 10,
-          padding: 20,
+          borderRadius: 12,
+          padding: inLightbox ? 32 : 20,
           textAlign: "center",
+          minWidth: inLightbox ? "min(560px, 88vw)" : undefined,
         }}
       >
-        <div style={{ color: "#e2e8f0", fontWeight: 600, fontSize: "0.9rem", marginBottom: 12 }}>
+        <div style={{ color: "#e2e8f0", fontWeight: 600, fontSize: inLightbox ? "1.05rem" : "0.9rem", marginBottom: 14 }}>
           {title}
         </div>
         <audio
@@ -627,7 +648,7 @@ function renderTextRuns(runs) {
   });
 }
 
-function OfficeDocumentViewer({ officeData, watermarkText, readOnlyProtected }) {
+function OfficeDocumentViewer({ officeData, watermarkText, readOnlyProtected, inLightbox = false }) {
   const [parsed, setParsed] = useState(null);
   const [parseError, setParseError] = useState("");
   const [parsing, setParsing] = useState(true);
@@ -666,13 +687,13 @@ function OfficeDocumentViewer({ officeData, watermarkText, readOnlyProtected }) 
 
   const bodyContent = (
     <div
-      className="viewer-media-scroll"
+      className={inLightbox ? "viewer-lightbox-doc-scroll" : "viewer-media-scroll"}
       style={{
         position: "relative",
         background: "#ffffff",
         color: "#0f172a",
         borderRadius: 10,
-        padding: 18,
+        padding: inLightbox ? 24 : 18,
         overflowY: "auto",
         touchAction: readOnlyProtected ? "pan-y" : "auto",
       }}
@@ -842,7 +863,7 @@ function OfficeDocumentViewer({ officeData, watermarkText, readOnlyProtected }) 
         : "View-Only Protected Word Document";
 
   return (
-    <ProtectedViewOnlyShell label={label} watermarkText={watermarkText}>
+    <ProtectedViewOnlyShell label={label} watermarkText={watermarkText} minimalOverlay={inLightbox}>
       {bodyContent}
     </ProtectedViewOnlyShell>
   );
@@ -866,18 +887,22 @@ export default function DocumentViewerModal({
   const [contentType, setContentType] = useState("");
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
-  const [fitScreen, setFitScreen] = useState(true);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
-        onClose?.();
+        if (lightboxOpen) {
+          setLightboxOpen(false);
+        } else {
+          onClose?.();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [lightboxOpen, onClose]);
 
   useEffect(() => {
     setLivePermission(permission);
@@ -1119,6 +1144,137 @@ export default function DocumentViewerModal({
   );
   const viewerWatermark = `${user?.email || "TrustVault Viewer"} • ${openedAtUtc} UTC`;
 
+  const renderFilePreview = ({ inLightbox = false } = {}) => {
+    if (isText && !canDownload) {
+      return (
+        <ProtectedViewOnlyTextViewer
+          textContent={textContent}
+          watermarkText={viewerWatermark}
+          inLightbox={inLightbox}
+        />
+      );
+    }
+    if (isText && canDownload) {
+      return (
+        <pre className={inLightbox ? "viewer-pre viewer-lightbox-doc-scroll" : "viewer-pre"}>
+          {textContent}
+        </pre>
+      );
+    }
+    if (isImage && !canDownload && imageData) {
+      return (
+        <ProtectedViewOnlyImageViewer
+          imageData={imageData}
+          watermarkText={viewerWatermark}
+          inLightbox={inLightbox}
+          onRequestZoom={() => setLightboxOpen(true)}
+        />
+      );
+    }
+    if (isImage && canDownload && blobUrl) {
+      return (
+        <div
+          style={{ textAlign: "center", cursor: inLightbox ? "default" : "zoom-in" }}
+          onClick={!inLightbox ? () => setLightboxOpen(true) : undefined}
+          title={!inLightbox ? "Click to zoom image on screen" : undefined}
+        >
+          <img
+            src={blobUrl}
+            alt={doc.title}
+            className={inLightbox ? "viewer-lightbox-media" : "viewer-fit-media"}
+            style={{ borderRadius: inLightbox ? 10 : 12, display: "block", margin: "0 auto" }}
+            draggable={canDownload}
+          />
+        </div>
+      );
+    }
+    if (isPdf && pdfBytes) {
+      return (
+        <PdfCanvasViewer
+          pdfBytes={pdfBytes}
+          watermarkText={viewerWatermark}
+          protectedView={!canDownload}
+          inLightbox={inLightbox}
+        />
+      );
+    }
+    if (isVideo && !canDownload && blobUrl) {
+      return (
+        <ProtectedViewOnlyVideoViewer
+          mediaUrl={blobUrl}
+          watermarkText={viewerWatermark}
+          inLightbox={inLightbox}
+        />
+      );
+    }
+    if (isVideo && canDownload && blobUrl) {
+      return (
+        <div style={{ textAlign: "center" }}>
+          <video
+            src={blobUrl}
+            controls
+            playsInline
+            className={inLightbox ? "viewer-lightbox-media" : "viewer-fit-media"}
+            style={{ width: "100%", borderRadius: 12, background: "#020617" }}
+          />
+        </div>
+      );
+    }
+    if (isAudio && !canDownload && blobUrl) {
+      return (
+        <ProtectedViewOnlyAudioViewer
+          mediaUrl={blobUrl}
+          title={doc.original_filename || doc.title}
+          watermarkText={viewerWatermark}
+          inLightbox={inLightbox}
+        />
+      );
+    }
+    if (isAudio && canDownload && blobUrl) {
+      return (
+        <div
+          style={{
+            padding: inLightbox ? 32 : "18px 12px",
+            background: "#f8fafc",
+            borderRadius: 12,
+            minWidth: inLightbox ? "min(560px, 88vw)" : undefined,
+          }}
+        >
+          <audio src={blobUrl} controls style={{ width: "100%" }} />
+        </div>
+      );
+    }
+    if (isOffice && officeData) {
+      return (
+        <OfficeDocumentViewer
+          officeData={officeData}
+          watermarkText={viewerWatermark}
+          readOnlyProtected={!canDownload}
+          inLightbox={inLightbox}
+        />
+      );
+    }
+    return canDownload ? (
+      <div className="alert alert-info">
+        <span>
+          Inline preview is not supported for MIME type <code>{contentType}</code>. Use the Download button above to retrieve this file.
+        </span>
+      </div>
+    ) : (
+      <ProtectedViewOnlyShell
+        label="View-Only Protected File"
+        watermarkText={viewerWatermark}
+        minimalOverlay={inLightbox}
+      >
+        <div className="alert alert-info" style={{ margin: 0 }}>
+          <span>
+            Inline preview is not available for legacy/binary type <code>{contentType}</code> (for example legacy <code>.doc</code>/<code>.ppt</code>/<code>.xls</code>—re-save as <code>.docx</code>/<code>.pptx</code>/<code>.xlsx</code>/<code>.pdf</code> for zero-knowledge preview). Downloads remain disabled under View-Only permission.
+          </span>
+        </div>
+      </ProtectedViewOnlyShell>
+    );
+  };
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal-panel modal-panel--wide">
@@ -1165,15 +1321,17 @@ export default function DocumentViewerModal({
                 View Only
               </span>
             )}
-            <button
-              type="button"
-              className={`btn btn-sm ${fitScreen ? "btn-primary" : "btn-secondary"}`}
-              onClick={() => setFitScreen((prev) => !prev)}
-              title={fitScreen ? "Switch to natural / wide file zoom" : "Fit file cleanly to viewer screen"}
-            >
-              {fitScreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              {fitScreen ? "Fit Screen: ON" : "Fit Screen"}
-            </button>
+            {!loading && !error && (
+              <button
+                type="button"
+                className={`btn btn-sm ${lightboxOpen ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setLightboxOpen((prev) => !prev)}
+                title="Open large zoomed overlay view over shadowed background"
+              >
+                {lightboxOpen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                {lightboxOpen ? "Exit Zoom" : "Fit Screen"}
+              </button>
+            )}
             <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
               <X size={16} />
             </button>
@@ -1191,110 +1349,39 @@ export default function DocumentViewerModal({
             </div>
           )}
 
-          {!loading && !error && isText && !canDownload && (
-            <ProtectedViewOnlyTextViewer
-              textContent={textContent}
-              watermarkText={viewerWatermark}
-            />
-          )}
-
-          {!loading && !error && isText && canDownload && (
-            <pre className="viewer-pre">{textContent}</pre>
-          )}
-
-          {!loading && !error && isImage && !canDownload && imageData && (
-            <ProtectedViewOnlyImageViewer
-              imageData={imageData}
-              watermarkText={viewerWatermark}
-              fitScreen={fitScreen}
-            />
-          )}
-
-          {!loading && !error && isImage && canDownload && blobUrl && (
-            <div style={{ textAlign: "center" }}>
-              <img
-                src={blobUrl}
-                alt={doc.title}
-                className={fitScreen ? "viewer-fit-media viewer-fit-media--active" : "viewer-fit-media"}
-                style={{ borderRadius: 12, display: "block", margin: "0 auto" }}
-                draggable={canDownload}
-              />
+          {!loading && !error && !lightboxOpen && renderFilePreview({ inLightbox: false })}
+          {!loading && !error && lightboxOpen && (
+            <div style={{ minHeight: 260, display: "grid", placeItems: "center", color: "#64748b", fontSize: "0.86rem" }}>
+              Viewing zoomed overlay…
             </div>
-          )}
-
-          {!loading && !error && isPdf && pdfBytes && (
-            <PdfCanvasViewer
-              pdfBytes={pdfBytes}
-              watermarkText={viewerWatermark}
-              protectedView={!canDownload}
-              fitScreen={fitScreen}
-            />
-          )}
-
-          {!loading && !error && isVideo && !canDownload && blobUrl && (
-            <ProtectedViewOnlyVideoViewer
-              mediaUrl={blobUrl}
-              watermarkText={viewerWatermark}
-              fitScreen={fitScreen}
-            />
-          )}
-
-          {!loading && !error && isVideo && canDownload && blobUrl && (
-            <div style={{ textAlign: "center" }}>
-              <video
-                src={blobUrl}
-                controls
-                playsInline
-                className={fitScreen ? "viewer-fit-media viewer-fit-media--active" : "viewer-fit-media"}
-                style={{ width: "100%", borderRadius: 12, background: "#020617" }}
-              />
-            </div>
-          )}
-
-          {!loading && !error && isAudio && !canDownload && blobUrl && (
-            <ProtectedViewOnlyAudioViewer
-              mediaUrl={blobUrl}
-              title={doc.original_filename || doc.title}
-              watermarkText={viewerWatermark}
-            />
-          )}
-
-          {!loading && !error && isAudio && canDownload && blobUrl && (
-            <div style={{ padding: "18px 12px", background: "#f8fafc", borderRadius: 12 }}>
-              <audio src={blobUrl} controls style={{ width: "100%" }} />
-            </div>
-          )}
-
-          {!loading && !error && isOffice && officeData && (
-            <OfficeDocumentViewer
-              officeData={officeData}
-              watermarkText={viewerWatermark}
-              readOnlyProtected={!canDownload}
-            />
-          )}
-
-          {!loading && !error && !isText && !isImage && !isPdf && !isVideo && !isAudio && !isOffice && (
-            canDownload ? (
-              <div className="alert alert-info">
-                <span>
-                  Inline preview is not supported for MIME type <code>{contentType}</code>. Use the Download button above to retrieve this file.
-                </span>
-              </div>
-            ) : (
-              <ProtectedViewOnlyShell
-                label="View-Only Protected File"
-                watermarkText={viewerWatermark}
-              >
-                <div className="alert alert-info" style={{ margin: 0 }}>
-                  <span>
-                    Inline preview is not available for legacy/binary type <code>{contentType}</code> (for example legacy <code>.doc</code>/<code>.ppt</code>/<code>.xls</code>—re-save as <code>.docx</code>/<code>.pptx</code>/<code>.xlsx</code>/<code>.pdf</code> for zero-knowledge preview). Downloads remain disabled under View-Only permission.
-                  </span>
-                </div>
-              </ProtectedViewOnlyShell>
-            )
           )}
         </div>
       </div>
+
+      {!loading && !error && lightboxOpen && (
+        <div
+          className="viewer-lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxOpen(false)}
+        >
+          <div className="viewer-lightbox-topbar" onClick={(e) => e.stopPropagation()}>
+            <span className="viewer-lightbox-title">{doc.title}</span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close zoomed overlay"
+            >
+              <X size={16} />
+              Close
+            </button>
+          </div>
+          <div className="viewer-lightbox-stage" onClick={(e) => e.stopPropagation()}>
+            {renderFilePreview({ inLightbox: true })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
