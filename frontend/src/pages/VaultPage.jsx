@@ -1446,41 +1446,7 @@ export default function VaultPage({ trashMode = false }) {
         </div>
 
         {/* Bottom Breadcrumb Path Bar (matching Drive's bottom path footer) */}
-        <footer className="drive-bottom-breadcrumbs" onClick={(e) => e.stopPropagation()}>
-          <HardDrive size={14} color="#64748b" />
-          {breadcrumbs.map((crumb, index) => {
-            const isLast = index === breadcrumbs.length - 1;
-            return (
-              <React.Fragment key={crumb.id || "root"}>
-                {index > 0 && <ChevronRight size={14} color="#94a3b8" />}
-                <button
-                  type="button"
-                  className={`fm-crumb-btn ${isLast && !selectedItem ? "current" : ""}`}
-                  onClick={() => navigateToFolder(crumb.id)}
-                >
-                  {crumb.name}
-                </button>
-              </React.Fragment>
-            );
-          })}
-          {selectedItem && (
-            <>
-              <ChevronRight size={14} color="#94a3b8" />
-              <span
-                className="drive-bottom-selected"
-                title={
-                  selectedItem.type === "folder"
-                    ? selectedItem.item.name
-                    : selectedItem.item.title
-                }
-              >
-                {selectedItem.type === "folder"
-                  ? selectedItem.item.name
-                  : truncateDisplayName(selectedItem.item.title, 32)}
-              </span>
-            </>
-          )}
-        </footer>
+        
       </div>
 
       {/* Create Folder Modal */}
