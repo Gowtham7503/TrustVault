@@ -1811,6 +1811,13 @@
   margin-top: 16px;
 }
 
+.sessions-actions-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 24px 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
 .sessions-card-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 14px;
@@ -2842,6 +2849,10 @@
   }
 
   .modal-body {
+    padding: 14px 16px;
+  }
+
+  .sessions-actions-footer {
     padding: 14px 16px;
   }
 

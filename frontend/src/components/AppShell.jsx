@@ -912,16 +912,7 @@ export default function AppShell({
                   Review devices signed into your account and revoke any unrecognized session.
                 </p>
               </div>
-              <ModalActionMenu label="Session actions" onClose={() => setSessionsOpen(false)}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleRevokeOthers}
-                  disabled={sessionsLoading || sessions.filter((s) => !s.is_current).length === 0}
-                >
-                  Sign out other devices
-                </button>
-              </ModalActionMenu>
+              <ModalActionMenu label="Session actions" onClose={() => setSessionsOpen(false)} />
             </div>
             <div className="modal-body">
               {sessionsError && <div className="alert alert-error">{sessionsError}</div>}
@@ -969,6 +960,16 @@ export default function AppShell({
                   ))}
                 </div>
               )}
+            </div>
+            <div className="sessions-actions-footer">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleRevokeOthers}
+                disabled={sessionsLoading || sessions.filter((s) => !s.is_current).length === 0}
+              >
+                Sign out other devices
+              </button>
             </div>
           </div>
         </div>

@@ -699,6 +699,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Shared-Style Sessions and Simple Password Form (`AppShell.jsx`, `app.css`)**: Restyled active sessions as a wide, card-based overlay matching Shared With Me. Removed the Change Password action menu and put its submit button below the three password fields, keeping only the × close control in the header.
 
+### Prompt 102
+> *"remove menu button in the active sessions overlay and add signout other devices at the bottom as like change passoword"*
+
+- **What we built**:
+  - **Bottom Action for Active Sessions (`AppShell.jsx`, `app.css`)**: Removed the Active Sessions menu and placed “Sign out other devices” in a persistent bottom action row, keeping the header × control.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
