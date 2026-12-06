@@ -32,6 +32,169 @@ function drawWatermarkOnCanvas(ctx, width, height, text) {
   ctx.restore();
 }
 
+function ProtectedViewOnlyShell({ label, watermarkText, children }) {
+  const [curtainReason, setCurtainReason] = useState("");
+
+  useEffect(() => {
+    const activateCurtain = (reason) => {
+      setCurtainReason(reason);
+    };
+    const clearFocusCurtain = () => {
+      if (!document.hidden) {
+        setCurtainReason((prev) =>
+          prev.startsWith("Window focus") || prev.startsWith("App switch") ? "" : prev
+        );
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        activateCurtain("Window focus lost — protected content hidden from background capture.");
+      } else {
+        clearFocusCurtain();
+      }
+    };
+    const onBlur = () => {
+      activateCurtain("Window focus lost — protected view paused to block screen capture.");
+    };
+    const onPageHide = () => {
+      activateCurtain("App switch detected — protected view paused.");
+    };
+    const onFreeze = () => {
+      activateCurtain("App switch detected — protected view paused.");
+    };
+    const onKeyDown = (e) => {
+      const k = (e.key || "").toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+      if (
+        e.key === "PrintScreen" ||
+        (ctrlOrMeta && e.shiftKey && ["s", "3", "4", "5", "i"].includes(k)) ||
+        (ctrlOrMeta && ["s", "p", "c", "u"].includes(k)) ||
+        e.key === "F12"
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "PrintScreen" && navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText("").catch(() => {});
+        }
+        activateCurtain("Screen capture / save shortcut blocked for this View-Only file.");
+      }
+    };
+    const onKeyUp = (e) => {
+      if (e.key === "PrintScreen") {
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText("").catch(() => {});
+        }
+        activateCurtain("PrintScreen blocked — capture shortcuts are disabled on View-Only files.");
+      }
+    };
+
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", clearFocusCurtain);
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    document.addEventListener("freeze", onFreeze);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+
+    return () => {
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", clearFocusCurtain);
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      document.removeEventListener("freeze", onFreeze);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, []);
+
+  const handleMultiTouchGuard = (e) => {
+    if (e.touches && e.touches.length >= 2) {
+      e.preventDefault();
+      setCurtainReason("Multi-touch / screenshot gesture detected — protected view paused.");
+    }
+  };
+
+  return (
+    <div
+      className="protected-no-capture"
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      onCopy={(e) => e.preventDefault()}
+      onCut={(e) => e.preventDefault()}
+      onTouchStart={handleMultiTouchGuard}
+      onTouchMove={handleMultiTouchGuard}
+      style={{
+        position: "relative",
+        background: "#0f172a",
+        borderRadius: 12,
+        padding: 12,
+        overflow: "hidden",
+      }}
+    >
+      <div
+        style={{
+          fontSize: "0.75rem",
+          color: "#cbd5e1",
+          marginBottom: 8,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 6,
+        }}
+      >
+        <span>{label}</span>
+        <span>{watermarkText}</span>
+      </div>
+
+      <div style={{ display: curtainReason ? "none" : "block" }}>
+        {children}
+      </div>
+
+      {curtainReason && (
+        <div
+          style={{
+            minHeight: 260,
+            display: "grid",
+            placeItems: "center",
+            padding: 24,
+            color: "#f8fafc",
+            textAlign: "center",
+          }}
+        >
+          <div style={{ maxWidth: 420 }}>
+            <Lock size={28} style={{ margin: "0 auto 10px", display: "block", color: "#93c5fd" }} />
+            <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 6 }}>
+              Protected Content Hidden
+            </div>
+            <p style={{ fontSize: "0.84rem", color: "#cbd5e1", margin: "0 0 14px" }}>
+              {curtainReason}
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setCurtainReason("")}
+            >
+              Resume View
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div
+        style={{
+          marginTop: 8,
+          fontSize: "0.7rem",
+          color: "#94a3b8",
+          textAlign: "center",
+        }}
+      >
+        Forensically watermarked for your account. Copy, print, app-switch &amp; multi-touch gestures are blocked; OS hardware screenshot buttons remain controlled by your device.
+      </div>
+    </div>
+  );
+}
+
 function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
   const containerRef = useRef(null);
   const [rendering, setRendering] = useState(true);
@@ -73,13 +236,16 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
           canvas.style.borderRadius = "8px";
           canvas.style.boxShadow = "0 1px 6px rgba(15, 23, 42, 0.12)";
           canvas.style.background = "#ffffff";
+          canvas.style.pointerEvents = "none";
+          canvas.style.userSelect = "none";
+          canvas.style.webkitTouchCallout = "none";
 
           const ctx = canvas.getContext("2d");
           const transform = outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : null;
           await page.render({ canvasContext: ctx, transform, viewport: baseViewport }).promise;
           if (!active) break;
 
-          drawWatermarkOnCanvas(ctx, canvas.width, canvas.height, watermarkText);
+          drawWatermarkOnCanvas(ctx, canvas.width, canvas.height, `${watermarkText} • NO SCREENSHOT`);
           container.appendChild(canvas);
         }
       } catch (err) {
@@ -99,21 +265,11 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
   }, [pdfBytes, watermarkText]);
 
   return (
-    <div style={{ userSelect: "none" }}>
-      <div
-        style={{
-          fontSize: "0.75rem",
-          color: "#475569",
-          marginBottom: 10,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <span>Watermarked canvas viewer ({pageCount || "..."} page{pageCount === 1 ? "" : "s"})</span>
-        <span>Viewer: {watermarkText}</span>
-      </div>
-      {rendering && <p style={{ color: "#64748b", fontSize: "0.85rem" }}>Rendering protected pages...</p>}
+    <ProtectedViewOnlyShell
+      label={`View-Only Protected PDF (${pageCount || "..."} page${pageCount === 1 ? "" : "s"})`}
+      watermarkText={watermarkText}
+    >
+      {rendering && <p style={{ color: "#cbd5e1", fontSize: "0.85rem", margin: "0 0 8px" }}>Rendering protected pages...</p>}
       {renderError && (
         <div className="alert alert-error">
           <span>{renderError}</span>
@@ -122,20 +278,19 @@ function WatermarkedPdfCanvasViewer({ pdfBytes, watermarkText }) {
       <div
         ref={containerRef}
         style={{
-          maxHeight: "62vh",
+          maxHeight: "60vh",
           overflowY: "auto",
-          padding: "12px",
-          background: "#f1f5f9",
-          borderRadius: 12,
+          padding: "10px",
+          background: "#e2e8f0",
+          borderRadius: 10,
         }}
       />
-    </div>
+    </ProtectedViewOnlyShell>
   );
 }
 
 function ProtectedViewOnlyImageViewer({ imageData, watermarkText }) {
   const canvasRef = useRef(null);
-  const [curtainReason, setCurtainReason] = useState("");
   const [renderError, setRenderError] = useState("");
 
   useEffect(() => {
@@ -194,145 +349,67 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText }) {
     };
   }, [imageData, watermarkText]);
 
-  useEffect(() => {
-    const activateCurtain = (reason) => {
-      setCurtainReason(reason);
-    };
-    const clearFocusCurtain = () => {
-      if (!document.hidden) {
-        setCurtainReason((prev) =>
-          prev.startsWith("Window focus") ? "" : prev
-        );
-      }
-    };
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        activateCurtain("Window focus lost — screenshot and background capture protection active.");
-      } else {
-        clearFocusCurtain();
-      }
-    };
-    const onBlur = () => {
-      activateCurtain("Window focus lost — protected view paused to block screen capture.");
-    };
-    const onKeyDown = (e) => {
-      const k = (e.key || "").toLowerCase();
-      const ctrlOrMeta = e.ctrlKey || e.metaKey;
-      if (
-        e.key === "PrintScreen" ||
-        (ctrlOrMeta && e.shiftKey && ["s", "3", "4", "5", "i"].includes(k)) ||
-        (ctrlOrMeta && ["s", "p", "c", "u"].includes(k)) ||
-        e.key === "F12"
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.key === "PrintScreen" && navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText("").catch(() => {});
-        }
-        activateCurtain("Screen capture / save shortcut blocked for this View-Only image.");
-      }
-    };
-    const onKeyUp = (e) => {
-      if (e.key === "PrintScreen") {
-        if (navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText("").catch(() => {});
-        }
-        activateCurtain("PrintScreen blocked — screenshots are disabled on View-Only images.");
-      }
-    };
+  return (
+    <ProtectedViewOnlyShell
+      label="View-Only Protected Image (App-Switch & Save Blocked)"
+      watermarkText={watermarkText}
+    >
+      <div style={{ textAlign: "center" }}>
+        {renderError && (
+          <div className="alert alert-error">
+            <span>{renderError}</span>
+          </div>
+        )}
+        <canvas
+          ref={canvasRef}
+          style={{
+            maxWidth: "100%",
+            maxHeight: "60vh",
+            borderRadius: 8,
+            display: "inline-block",
+            pointerEvents: "none",
+          }}
+        />
+      </div>
+    </ProtectedViewOnlyShell>
+  );
+}
 
-    window.addEventListener("blur", onBlur);
-    window.addEventListener("focus", clearFocusCurtain);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
+function escapeXml(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
 
-    return () => {
-      window.removeEventListener("blur", onBlur);
-      window.removeEventListener("focus", clearFocusCurtain);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-    };
-  }, []);
+function ProtectedViewOnlyTextViewer({ textContent, watermarkText }) {
+  const safeWatermark = escapeXml(watermarkText);
+  const svg = encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="170"><text x="160" y="85" fill="rgba(248,250,252,0.12)" font-family="Inter,system-ui,sans-serif" font-size="12" font-weight="600" text-anchor="middle" transform="rotate(-24 160 85)">${safeWatermark}</text></svg>`
+  );
 
   return (
-    <div
-      className="protected-no-capture"
-      onContextMenu={(e) => e.preventDefault()}
-      onDragStart={(e) => e.preventDefault()}
-      onCopy={(e) => e.preventDefault()}
-      style={{
-        position: "relative",
-        textAlign: "center",
-        background: "#0f172a",
-        borderRadius: 12,
-        padding: 12,
-        overflow: "hidden",
-      }}
+    <ProtectedViewOnlyShell
+      label="View-Only Protected Text (Copy, Print & App-Switch Blocked)"
+      watermarkText={watermarkText}
     >
-      <div
-        style={{
-          fontSize: "0.75rem",
-          color: "#cbd5e1",
-          marginBottom: 8,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 6,
-        }}
-      >
-        <span>View-Only Protected Image (Screenshots &amp; Save Blocked)</span>
-        <span>{watermarkText}</span>
-      </div>
-
-      {renderError && (
-        <div className="alert alert-error">
-          <span>{renderError}</span>
-        </div>
-      )}
-
-      <canvas
-        ref={canvasRef}
-        style={{
-          maxWidth: "100%",
-          maxHeight: "60vh",
-          borderRadius: 8,
-          display: curtainReason ? "none" : "inline-block",
-          pointerEvents: "none",
-        }}
-      />
-
-      {curtainReason && (
+      <div style={{ position: "relative" }}>
+        <pre className="viewer-pre" style={{ margin: 0 }}>{textContent}</pre>
         <div
+          aria-hidden="true"
           style={{
-            minHeight: 260,
-            display: "grid",
-            placeItems: "center",
-            padding: 24,
-            color: "#f8fafc",
+            position: "absolute",
+            inset: 0,
+            pointerEvents: "none",
+            backgroundImage: `url("data:image/svg+xml,${svg}")`,
+            backgroundRepeat: "repeat",
+            borderRadius: 12,
           }}
-        >
-          <div style={{ maxWidth: 420 }}>
-            <Lock size={28} style={{ margin: "0 auto 10px", display: "block", color: "#93c5fd" }} />
-            <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 6 }}>
-              Protected Image Hidden
-            </div>
-            <p style={{ fontSize: "0.84rem", color: "#cbd5e1", margin: "0 0 14px" }}>
-              {curtainReason}
-            </p>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setCurtainReason("")}
-            >
-              Resume View
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
+        />
+      </div>
+    </ProtectedViewOnlyShell>
   );
 }
 
@@ -547,6 +624,7 @@ export default function DocumentViewerModal({
   const isImage = contentType.startsWith("image/");
   const isPdf = contentType.includes("pdf");
   const isText = contentType.startsWith("text/") || contentType.includes("json");
+  const viewerWatermark = `${user?.email || "TrustVault Viewer"} • ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">
@@ -602,14 +680,21 @@ export default function DocumentViewerModal({
             </div>
           )}
 
-          {!loading && !error && isText && (
+          {!loading && !error && isText && !canDownload && (
+            <ProtectedViewOnlyTextViewer
+              textContent={textContent}
+              watermarkText={viewerWatermark}
+            />
+          )}
+
+          {!loading && !error && isText && canDownload && (
             <pre className="viewer-pre">{textContent}</pre>
           )}
 
           {!loading && !error && isImage && !canDownload && imageData && (
             <ProtectedViewOnlyImageViewer
               imageData={imageData}
-              watermarkText={`${user?.email || "TrustVault Viewer"} • ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`}
+              watermarkText={viewerWatermark}
             />
           )}
 
@@ -627,7 +712,7 @@ export default function DocumentViewerModal({
           {!loading && !error && isPdf && !canDownload && pdfBytes && (
             <WatermarkedPdfCanvasViewer
               pdfBytes={pdfBytes}
-              watermarkText={`${user?.email || "TrustVault Viewer"} • ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`}
+              watermarkText={viewerWatermark}
             />
           )}
 

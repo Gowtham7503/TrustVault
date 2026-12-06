@@ -429,6 +429,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 63
+> *"in mobile the screenshot is still working for view only files"*
+
+- **What we built**:
+  1. **Unified Mobile View-Only Protection (`ProtectedViewOnlyShell`)**: Extended View-Only protection in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) and [app.css](frontend/src/styles/app.css) across Images, PDFs, and Text/JSON files with `pagehide`/`freeze`/`blur`/`visibilitychange` app-switcher curtains, `>= 2` finger multi-touch screenshot gesture blackout, disabled long-press touch callouts/copy/drag/print, and repeating forensic account + timestamp watermarks across all three viewers. Clarified in the viewer UI that browser web pages cannot override OS-level hardware screenshot buttons (`Power + Volume Down` / `Side + Volume Up`).
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`
