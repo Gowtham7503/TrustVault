@@ -71,13 +71,19 @@ export default function AppShell({
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [clearingNotifications, setClearingNotifications] = useState(false);
+  const dismissedNotifIdsRef = useRef(new Set());
 
   const loadNotifications = React.useCallback(async () => {
     if (!user) return;
     try {
       const data = await api.listNotifications();
-      setNotifications(data.notifications || []);
-      setUnreadCount(data.unread_count || 0);
+      const visible = (data.notifications || []).filter(
+        (n) => !dismissedNotifIdsRef.current.has(n.id)
+      );
+      const unread = visible.filter((n) => !n.is_read && n.is_active_share).length;
+      setNotifications(visible);
+      setUnreadCount(unread);
     } catch (err) {
       if (err?.status === 401) {
         refreshMe?.();
@@ -114,6 +120,31 @@ export default function AppShell({
       await loadNotifications();
     } catch {
       // Ignore
+    }
+  };
+
+  const handleClearNotifications = async () => {
+    if (clearingNotifications || notifications.length === 0) return;
+    setClearingNotifications(true);
+    try {
+      await api.clearNotifications();
+      dismissedNotifIdsRef.current.clear();
+      setNotifications([]);
+      setUnreadCount(0);
+    } catch (err) {
+      // Fallback if remote backend hasn't deployed DELETE /api/notifications yet
+      if (!err?.status || err.status === 404 || err.status === 405) {
+        notifications.forEach((n) => dismissedNotifIdsRef.current.add(n.id));
+        try {
+          await api.markAllNotificationsRead();
+        } catch {
+          // Ignore secondary error
+        }
+        setNotifications([]);
+        setUnreadCount(0);
+      }
+    } finally {
+      setClearingNotifications(false);
     }
   };
 
@@ -518,22 +549,46 @@ export default function AppShell({
                     <Bell size={12} />
                     Notifications
                   </span>
-                  {unreadCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleMarkAllRead}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        color: "#4b50ff",
-                        fontSize: "0.72rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        padding: 0,
-                      }}
-                    >
-                      Mark all read
-                    </button>
+                  {(unreadCount > 0 || notifications.length > 0) && (
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleMarkAllRead}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            color: "#4b50ff",
+                            fontSize: "0.72rem",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            padding: 0,
+                          }}
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                      {notifications.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearNotifications}
+                          disabled={clearingNotifications}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            color: "#dc2626",
+                            fontSize: "0.72rem",
+                            fontWeight: 600,
+                            cursor: clearingNotifications ? "default" : "pointer",
+                            padding: 0,
+                            opacity: clearingNotifications ? 0.6 : 1,
+                          }}
+                          title="Clear all notifications"
+                        >
+                          {clearingNotifications ? "Clearing..." : "Clear all"}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
                 {notifications.length === 0 ? (

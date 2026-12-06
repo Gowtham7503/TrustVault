@@ -548,6 +548,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Resilient Paste Fallback & CSP/401 Fixes (`VaultPage.jsx`, `e2ee.js`, `vercel.json`, `AppShell.jsx`)**: Probed live Render backend and confirmed `OPTIONS /api/documents/<id>/copy` returned `404` while Render lagged behind the Vercel frontend rollout. Added `cloneDocumentIntoFormData` in [e2ee.js](frontend/src/utils/e2ee.js) and updated `handlePasteClipboard` in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) so copy-paste tries `POST /api/documents/<id>/copy` first and automatically falls back on `404`/`405`/preflight failure to downloading, locally decrypting/re-encrypting with a fresh unique DEK, and uploading via the live `POST /api/documents` endpoint. Also added `https://*.onrender.com` and local dev API origins to `img-src` in [vercel.json](frontend/vercel.json) and handled `401` session expiration cleanly in [AppShell.jsx](frontend/src/components/AppShell.jsx) notification polling.
 
+### Prompt 78
+> *"add clear notifications button."*
+
+- **What we built**:
+  - **Clear Notifications Button & Endpoint (`shares.py`, `client.js`, `AppShell.jsx`, `test_share_links.py`)**: Added `DELETE /api/notifications` (`clear_notifications`) in [shares.py](backend/app/routes/shares.py) to delete all notifications owned by the current user, `api.clearNotifications` in [client.js](frontend/src/api/client.js), a `Clear all` action button in the profile menu's Notifications header in [AppShell.jsx](frontend/src/components/AppShell.jsx) (with local dismissal + mark-read fallback if the backend endpoint isn't rolled out yet), and `DELETE /api/notifications` test coverage in `test_email_check_profile_notifications_and_save_to_vault` inside [test_share_links.py](backend/tests/test_share_links.py).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

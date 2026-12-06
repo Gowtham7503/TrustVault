@@ -226,6 +226,12 @@ def test_email_check_profile_notifications_and_save_to_vault(app):
     assert bob.post("/api/notifications/read-all").status_code == 200
     assert bob.get("/api/notifications").get_json()["unread_count"] == 0
 
+    # Clear-all deletes all notifications for the current user only
+    assert bob.delete("/api/notifications").status_code == 200
+    bob_notifs = bob.get("/api/notifications").get_json()
+    assert bob_notifs["notifications"] == []
+    assert bob_notifs["unread_count"] == 0
+
 
 def test_email_share_expiration_and_view_once_limit(app):
     alice, _ = register_user(app, "alice-email-lim@example.com", full_name="Alice Limits")

@@ -177,6 +177,8 @@ export const api = {
     apiRequest(`/api/notifications/${notifId}/read`, { method: "POST" }),
   markAllNotificationsRead: () =>
     apiRequest("/api/notifications/read-all", { method: "POST" }),
+  clearNotifications: () =>
+    apiRequest("/api/notifications", { method: "DELETE" }),
 
   listAuditLogs: (params = {}) => {
     const qs = new URLSearchParams();

@@ -878,6 +878,16 @@ def mark_all_notifications_read():
     return jsonify({"message": "All notifications marked as read"}), 200
 
 
+@shares_bp.route("/api/notifications", methods=["DELETE"])
+@require_auth
+def clear_notifications():
+    deleted = Notification.query.filter_by(user_id=g.current_user.id).delete(
+        synchronize_session=False
+    )
+    db.session.commit()
+    return jsonify({"deleted_count": deleted, "message": "All notifications cleared"}), 200
+
+
 def _save_shared_to_vault(user: User, doc: Document, effective_perm: str, token_obj, data: dict):
     if doc.owner_id == user.id:
         return jsonify({"error": "This document is already in your vault"}), 400
