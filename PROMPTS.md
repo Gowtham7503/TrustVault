@@ -520,6 +520,14 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 
 ---
 
+### Prompt 74
+> *"if i click that file that one have to zoom in and increase its size which fits the screen"*
+
+- **What we built**:
+  1. **Universal Click-to-Zoom & Screen-Fit Scaling (`DocumentViewerModal.jsx` & `app.css`)**: Extended click-to-zoom (`cursor: zoom-in` -> `openLightbox()`) across Photos, PDFs, Word, PowerPoint, Excel, Text, and non-control Audio previews, expanded `.viewer-lightbox-stage` / `.viewer-lightbox-media` to `95vw × 88dvh` (`96vw × 86dvh` mobile), and added floating `+` / `Fit` / `-` zoom level controls (`--lightbox-zoom`, up to `240%`, plus click-to-toggle zoom on images inside Lightbox) so clicking any previewed file immediately enlarges it cleanly to fit the screen.
+
+---
+
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
 
 ### Entry 1 — Relative Import Error in `audit_service.py`

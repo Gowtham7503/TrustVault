@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Download, Lock, Maximize2, Minimize2, ShieldCheck, X } from "lucide-react";
+import { Download, Lock, Maximize2, Minimize2, ShieldCheck, X, ZoomIn, ZoomOut } from "lucide-react";
 import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -301,7 +301,7 @@ function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, minimal
   );
 }
 
-function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, inLightbox = false }) {
+function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, inLightbox = false, onRequestZoom, zoomLevel = 1 }) {
   const containerRef = useRef(null);
   const [rendering, setRendering] = useState(true);
   const [renderError, setRenderError] = useState("");
@@ -333,11 +333,12 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, inLigh
         container.innerHTML = "";
         setPageCount(pdfDoc.numPages);
         const outputScale = Math.min(window.devicePixelRatio || 1, 1.5);
-        const availableWidth = Math.max(
+        const baseWidth = Math.max(
           260,
-          container.clientWidth ? container.clientWidth - 20 : (inLightbox ? 1040 : 680)
+          container.clientWidth ? container.clientWidth - 20 : (inLightbox ? 1160 : 680)
         );
-        const maxScale = inLightbox ? 1.85 : 1.45;
+        const availableWidth = inLightbox ? baseWidth * zoomLevel : baseWidth;
+        const maxScale = inLightbox ? 2.6 * zoomLevel : 1.45;
 
         for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber += 1) {
           if (!active) break;
@@ -398,7 +399,7 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, inLigh
         Promise.resolve(loadingTask.destroy()).catch(() => {});
       }
     };
-  }, [pdfBytes, watermarkText, protectedView]);
+  }, [pdfBytes, watermarkText, protectedView, inLightbox, zoomLevel]);
 
   const pdfBody = (
     <>
@@ -415,12 +416,15 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, inLigh
       <div
         ref={containerRef}
         className={inLightbox ? "viewer-lightbox-scroll" : "viewer-media-scroll"}
+        onClick={!inLightbox && onRequestZoom ? onRequestZoom : undefined}
+        title={!inLightbox && onRequestZoom ? "Click PDF to zoom in full screen overlay" : undefined}
         style={{
-          overflowY: "auto",
+          overflow: "auto",
           touchAction: protectedView ? "pan-y" : "auto",
           padding: inLightbox ? "14px" : "10px",
           background: inLightbox ? "rgba(15, 23, 42, 0.6)" : "#e2e8f0",
           borderRadius: 10,
+          cursor: !inLightbox && onRequestZoom ? "zoom-in" : "default",
         }}
       />
     </>
@@ -450,7 +454,7 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, inLigh
   );
 }
 
-function ProtectedViewOnlyImageViewer({ imageData, watermarkText, inLightbox = false, onRequestZoom }) {
+function ProtectedViewOnlyImageViewer({ imageData, watermarkText, inLightbox = false, onRequestZoom, onToggleZoomScale, zoomLevel = 1 }) {
   const canvasRef = useRef(null);
   const [renderError, setRenderError] = useState("");
 
@@ -517,9 +521,24 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText, inLightbox = f
       minimalOverlay={inLightbox}
     >
       <div
-        style={{ textAlign: "center", cursor: !inLightbox && onRequestZoom ? "zoom-in" : "default" }}
-        onClick={!inLightbox && onRequestZoom ? onRequestZoom : undefined}
-        title={!inLightbox && onRequestZoom ? "Click to zoom image on screen" : undefined}
+        style={{
+          textAlign: "center",
+          cursor: !inLightbox && onRequestZoom ? "zoom-in" : inLightbox && onToggleZoomScale ? (zoomLevel > 1 ? "zoom-out" : "zoom-in") : "default",
+        }}
+        onClick={
+          !inLightbox && onRequestZoom
+            ? onRequestZoom
+            : inLightbox && onToggleZoomScale
+              ? onToggleZoomScale
+              : undefined
+        }
+        title={
+          !inLightbox && onRequestZoom
+            ? "Click image to zoom in to fit screen"
+            : inLightbox && onToggleZoomScale
+              ? (zoomLevel > 1 ? "Click to reset to Fit Screen" : "Click to zoom closer")
+              : undefined
+        }
       >
         {renderError && (
           <div className="alert alert-error">
@@ -541,17 +560,21 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText, inLightbox = f
   );
 }
 
-function ProtectedViewOnlyTextViewer({ textContent, watermarkText, inLightbox = false }) {
+function ProtectedViewOnlyTextViewer({ textContent, watermarkText, inLightbox = false, onRequestZoom, zoomLevel = 1 }) {
   return (
     <ProtectedViewOnlyShell
       label="View-Only Protected Text (Copy, Print & App-Switch Blocked)"
       watermarkText={watermarkText}
       minimalOverlay={inLightbox}
     >
-      <div style={{ position: "relative" }}>
+      <div
+        style={{ position: "relative", cursor: !inLightbox && onRequestZoom ? "zoom-in" : "default" }}
+        onClick={!inLightbox && onRequestZoom ? onRequestZoom : undefined}
+        title={!inLightbox && onRequestZoom ? "Click to zoom text to fit screen" : undefined}
+      >
         <pre
           className={inLightbox ? "viewer-pre viewer-lightbox-doc-scroll" : "viewer-pre"}
-          style={{ margin: 0 }}
+          style={{ margin: 0, fontSize: inLightbox ? `${(0.92 * zoomLevel).toFixed(2)}rem` : undefined }}
         >
           {textContent}
         </pre>
@@ -648,7 +671,7 @@ function renderTextRuns(runs) {
   });
 }
 
-function OfficeDocumentViewer({ officeData, watermarkText, readOnlyProtected, inLightbox = false }) {
+function OfficeDocumentViewer({ officeData, watermarkText, readOnlyProtected, inLightbox = false, onRequestZoom, zoomLevel = 1 }) {
   const [parsed, setParsed] = useState(null);
   const [parseError, setParseError] = useState("");
   const [parsing, setParsing] = useState(true);
@@ -688,6 +711,14 @@ function OfficeDocumentViewer({ officeData, watermarkText, readOnlyProtected, in
   const bodyContent = (
     <div
       className={inLightbox ? "viewer-lightbox-doc-scroll" : "viewer-media-scroll"}
+      onClick={
+        !inLightbox && onRequestZoom
+          ? (e) => {
+              if (!e.target.closest("button")) onRequestZoom();
+            }
+          : undefined
+      }
+      title={!inLightbox && onRequestZoom ? "Click document to zoom in full screen overlay" : undefined}
       style={{
         position: "relative",
         background: "#ffffff",
@@ -696,6 +727,8 @@ function OfficeDocumentViewer({ officeData, watermarkText, readOnlyProtected, in
         padding: inLightbox ? 24 : 18,
         overflowY: "auto",
         touchAction: readOnlyProtected ? "pan-y" : "auto",
+        cursor: !inLightbox && onRequestZoom ? "zoom-in" : "default",
+        fontSize: inLightbox ? `${Math.round(100 * zoomLevel)}%` : undefined,
       }}
     >
       {parsing && <p style={{ color: "#64748b", margin: 0 }}>Decoding document structure...</p>}
@@ -888,13 +921,26 @@ export default function DocumentViewerModal({
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState(1);
   const [error, setError] = useState("");
+
+  const openLightbox = () => {
+    setZoomLevel(1);
+    setLightboxOpen(true);
+  };
+  const closeLightbox = () => {
+    setLightboxOpen(false);
+    setZoomLevel(1);
+  };
+  const toggleImageZoom = () => {
+    setZoomLevel((z) => (z > 1 ? 1 : 1.65));
+  };
 
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
         if (lightboxOpen) {
-          setLightboxOpen(false);
+          closeLightbox();
         } else {
           onClose?.();
         }
@@ -1151,12 +1197,22 @@ export default function DocumentViewerModal({
           textContent={textContent}
           watermarkText={viewerWatermark}
           inLightbox={inLightbox}
+          onRequestZoom={openLightbox}
+          zoomLevel={zoomLevel}
         />
       );
     }
     if (isText && canDownload) {
       return (
-        <pre className={inLightbox ? "viewer-pre viewer-lightbox-doc-scroll" : "viewer-pre"}>
+        <pre
+          className={inLightbox ? "viewer-pre viewer-lightbox-doc-scroll" : "viewer-pre"}
+          onClick={!inLightbox ? openLightbox : undefined}
+          title={!inLightbox ? "Click text to zoom in to fit screen" : undefined}
+          style={{
+            cursor: !inLightbox ? "zoom-in" : "default",
+            fontSize: inLightbox ? `${(0.92 * zoomLevel).toFixed(2)}rem` : undefined,
+          }}
+        >
           {textContent}
         </pre>
       );
@@ -1167,16 +1223,21 @@ export default function DocumentViewerModal({
           imageData={imageData}
           watermarkText={viewerWatermark}
           inLightbox={inLightbox}
-          onRequestZoom={() => setLightboxOpen(true)}
+          onRequestZoom={openLightbox}
+          onToggleZoomScale={toggleImageZoom}
+          zoomLevel={zoomLevel}
         />
       );
     }
     if (isImage && canDownload && blobUrl) {
       return (
         <div
-          style={{ textAlign: "center", cursor: inLightbox ? "default" : "zoom-in" }}
-          onClick={!inLightbox ? () => setLightboxOpen(true) : undefined}
-          title={!inLightbox ? "Click to zoom image on screen" : undefined}
+          style={{
+            textAlign: "center",
+            cursor: !inLightbox ? "zoom-in" : zoomLevel > 1 ? "zoom-out" : "zoom-in",
+          }}
+          onClick={!inLightbox ? openLightbox : toggleImageZoom}
+          title={!inLightbox ? "Click image to zoom in to fit screen" : zoomLevel > 1 ? "Click to reset to Fit Screen" : "Click to zoom closer"}
         >
           <img
             src={blobUrl}
@@ -1195,6 +1256,8 @@ export default function DocumentViewerModal({
           watermarkText={viewerWatermark}
           protectedView={!canDownload}
           inLightbox={inLightbox}
+          onRequestZoom={openLightbox}
+          zoomLevel={zoomLevel}
         />
       );
     }
@@ -1233,11 +1296,19 @@ export default function DocumentViewerModal({
     if (isAudio && canDownload && blobUrl) {
       return (
         <div
+          onClick={
+            !inLightbox
+              ? (e) => {
+                  if (!e.target.closest("audio")) openLightbox();
+                }
+              : undefined
+          }
           style={{
             padding: inLightbox ? 32 : "18px 12px",
             background: "#f8fafc",
             borderRadius: 12,
             minWidth: inLightbox ? "min(560px, 88vw)" : undefined,
+            cursor: !inLightbox ? "zoom-in" : "default",
           }}
         >
           <audio src={blobUrl} controls style={{ width: "100%" }} />
@@ -1251,6 +1322,8 @@ export default function DocumentViewerModal({
           watermarkText={viewerWatermark}
           readOnlyProtected={!canDownload}
           inLightbox={inLightbox}
+          onRequestZoom={openLightbox}
+          zoomLevel={zoomLevel}
         />
       );
     }
@@ -1325,7 +1398,7 @@ export default function DocumentViewerModal({
               <button
                 type="button"
                 className={`btn btn-sm ${lightboxOpen ? "btn-primary" : "btn-secondary"}`}
-                onClick={() => setLightboxOpen((prev) => !prev)}
+                onClick={() => (lightboxOpen ? closeLightbox() : openLightbox())}
                 title="Open large zoomed overlay view over shadowed background"
               >
                 {lightboxOpen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
@@ -1363,19 +1436,54 @@ export default function DocumentViewerModal({
           className="viewer-lightbox-backdrop"
           role="dialog"
           aria-modal="true"
-          onClick={() => setLightboxOpen(false)}
+          style={{ "--lightbox-zoom": zoomLevel }}
+          onClick={closeLightbox}
         >
           <div className="viewer-lightbox-topbar" onClick={(e) => e.stopPropagation()}>
             <span className="viewer-lightbox-title">{doc.title}</span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setLightboxOpen(false)}
-              aria-label="Close zoomed overlay"
-            >
-              <X size={16} />
-              Close
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              {(isImage || isPdf || isOffice || isText) && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setZoomLevel((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
+                    disabled={zoomLevel <= 1}
+                    title="Zoom out"
+                    aria-label="Zoom out"
+                  >
+                    <ZoomOut size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setZoomLevel(1)}
+                    title="Reset to Fit Screen"
+                  >
+                    {zoomLevel === 1 ? "Fit" : `${Math.round(zoomLevel * 100)}%`}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setZoomLevel((z) => Math.min(2.4, Number((z + 0.35).toFixed(2))))}
+                    disabled={zoomLevel >= 2.4}
+                    title="Zoom in"
+                    aria-label="Zoom in"
+                  >
+                    <ZoomIn size={15} />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={closeLightbox}
+                aria-label="Close zoomed overlay"
+              >
+                <X size={16} />
+                Close
+              </button>
+            </div>
           </div>
           <div className="viewer-lightbox-stage" onClick={(e) => e.stopPropagation()}>
             {renderFilePreview({ inLightbox: true })}

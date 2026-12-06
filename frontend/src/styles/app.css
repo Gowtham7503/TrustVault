@@ -1536,25 +1536,25 @@
   position: fixed;
   inset: 0;
   z-index: 1200;
-  background: rgba(2, 6, 23, 0.9);
+  background: rgba(2, 6, 23, 0.92);
   backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 58px 18px 18px;
+  padding: 50px 10px 10px;
 }
 
 .viewer-lightbox-topbar {
   position: fixed;
-  top: 14px;
-  left: 18px;
-  right: 18px;
+  top: 12px;
+  left: 16px;
+  right: 16px;
   z-index: 1210;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   pointer-events: none;
 }
 
@@ -1570,52 +1570,60 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
   padding: 6px 12px;
   border-radius: 999px;
-  max-width: 70vw;
+  max-width: 55vw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .viewer-lightbox-stage {
-  max-width: 95vw;
-  max-height: 88dvh;
+  width: 97vw;
+  height: 90dvh;
+  max-width: 97vw;
+  max-height: 90dvh;
+  overflow: auto;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .viewer-lightbox-media {
-  width: 92vw;
-  height: 84dvh;
-  max-width: 94vw;
-  max-height: 86dvh;
+  width: calc(95vw * var(--lightbox-zoom, 1));
+  height: calc(88dvh * var(--lightbox-zoom, 1));
+  max-width: none;
+  max-height: none;
   object-fit: contain;
   filter: drop-shadow(0 24px 48px rgba(0, 0, 0, 0.72));
 }
 
 .viewer-lightbox-scroll {
-  width: min(1040px, 94vw);
-  max-height: 84dvh;
+  width: min(1200px, 96vw);
+  max-height: 88dvh;
 }
 
 .viewer-lightbox-doc-scroll {
-  width: min(1080px, 94vw);
-  max-height: 84dvh;
+  width: min(1200px, 96vw);
+  max-height: 88dvh;
 }
 
 @media (max-width: 760px) {
   .viewer-lightbox-backdrop {
-    padding: 54px 8px 10px;
+    padding: 52px 6px 8px;
+  }
+  .viewer-lightbox-stage {
+    width: 98vw;
+    height: 89dvh;
+    max-width: 98vw;
+    max-height: 89dvh;
   }
   .viewer-lightbox-media {
-    min-width: 92vw;
-    max-width: 96vw;
-    max-height: 84dvh;
+    width: calc(96vw * var(--lightbox-zoom, 1));
+    height: calc(86dvh * var(--lightbox-zoom, 1));
   }
   .viewer-lightbox-scroll,
   .viewer-lightbox-doc-scroll {
-    width: 96vw;
-    max-height: 84dvh;
+    width: 97vw;
+    max-height: 88dvh;
   }
 }
 
