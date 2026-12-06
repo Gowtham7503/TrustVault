@@ -500,7 +500,15 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 > *"give fit screen view access to every file i opened."*
 
 - **What we built**:
-  1. **Universal Fit Screen View (`DocumentViewerModal.jsx` & `app.css`)**: Added a `Fit Screen` / `Exit Fit` (`Maximize2` / `Minimize2`) toggle in the header of [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) (plus `Escape` support to exit Fit Screen first) backed by `.modal-backdrop--fitscreen`, `.modal-panel--fitscreen`, `--viewer-media-max-h`, `.viewer-fit-media`, and `.viewer-media-scroll` in [app.css](frontend/src/styles/app.css). All opened file types—Photos, PDFs (`PdfCanvasViewer` dynamically fits the expanded screen width/height), Videos, Audio, Word, PowerPoint, Excel, and Text—scale cleanly to fit the full viewport in both View-Only and Download-permitted modes.
+  1. **Universal Fit Screen View (`DocumentViewerModal.jsx` & `app.css`)**: Added a `Fit Screen` toggle in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) (default ON for clean screen fit without stretching the modal over the entire browser tab) backed by `.viewer-fit-media--active`, `.viewer-pdf-page--fit`, `--viewer-media-max-h`, and `.viewer-media-scroll` in [app.css](file:///d:/projects/TrustVault/frontend/src/styles/app.css). Photos, PDF pages, videos, Word, PowerPoint, Excel, and text scale cleanly with `object-fit: contain` inside the centered viewer modal instead of expanding the modal box across the whole tab.
+
+---
+
+### Prompt 72
+> *"make the image to fit screen not the tab / make the file to fit screen not the whole tab"*
+
+- **What we built**:
+  1. **File-Level Fit-to-Viewer Scaling (Keep Modal Framed)**: Removed whole-tab `100vw × 100dvh` modal stretching and made the file content itself scale cleanly inside the centered viewer modal (`fitScreen` defaulted to `true` with `Fit Screen: ON` toggle to switch between contained fit-to-viewer scaling and natural/full-width zoom) across Photos (`object-fit: contain` filling viewer width & height), PDFs (`viewer-pdf-page--fit` fitting whole pages inside the viewer height), Videos, and Office/Text viewers in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) and [app.css](frontend/src/styles/app.css).
 
 ---
 

@@ -297,7 +297,7 @@ function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, childre
   );
 }
 
-function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScreen = false }) {
+function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScreen = true }) {
   const containerRef = useRef(null);
   const [rendering, setRendering] = useState(true);
   const [renderError, setRenderError] = useState("");
@@ -331,9 +331,9 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScr
         const outputScale = Math.min(window.devicePixelRatio || 1, 1.5);
         const availableWidth = Math.max(
           260,
-          container.clientWidth ? container.clientWidth - 20 : (fitScreen ? 1080 : 680)
+          container.clientWidth ? container.clientWidth - 20 : 680
         );
-        const maxScale = fitScreen ? 1.85 : 1.35;
+        const maxScale = 1.45;
 
         for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber += 1) {
           if (!active) break;
@@ -345,15 +345,8 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScr
           const canvas = document.createElement("canvas");
           canvas.width = Math.max(1, Math.floor(baseViewport.width * outputScale));
           canvas.height = Math.max(1, Math.floor(baseViewport.height * outputScale));
-          canvas.style.width = `${Math.floor(baseViewport.width)}px`;
-          canvas.style.maxWidth = "100%";
-          canvas.style.height = "auto";
+          canvas.className = "viewer-pdf-page";
           canvas.style.aspectRatio = `${baseViewport.width} / ${baseViewport.height}`;
-          canvas.style.display = "block";
-          canvas.style.margin = "0 auto 14px auto";
-          canvas.style.borderRadius = "8px";
-          canvas.style.boxShadow = "0 1px 6px rgba(15, 23, 42, 0.12)";
-          canvas.style.background = "#ffffff";
           if (protectedView) {
             canvas.style.pointerEvents = "none";
             canvas.style.userSelect = "none";
@@ -401,7 +394,7 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScr
         Promise.resolve(loadingTask.destroy()).catch(() => {});
       }
     };
-  }, [pdfBytes, watermarkText, protectedView, fitScreen]);
+  }, [pdfBytes, watermarkText, protectedView]);
 
   const pdfBody = (
     <>
@@ -417,7 +410,7 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScr
       )}
       <div
         ref={containerRef}
-        className="viewer-media-scroll"
+        className={fitScreen ? "viewer-media-scroll viewer-pdf-wrap--fit" : "viewer-media-scroll"}
         style={{
           overflowY: "auto",
           touchAction: protectedView ? "pan-y" : "auto",
@@ -450,7 +443,7 @@ function PdfCanvasViewer({ pdfBytes, watermarkText, protectedView = true, fitScr
   );
 }
 
-function ProtectedViewOnlyImageViewer({ imageData, watermarkText }) {
+function ProtectedViewOnlyImageViewer({ imageData, watermarkText, fitScreen = true }) {
   const canvasRef = useRef(null);
   const [renderError, setRenderError] = useState("");
 
@@ -523,10 +516,11 @@ function ProtectedViewOnlyImageViewer({ imageData, watermarkText }) {
         )}
         <canvas
           ref={canvasRef}
-          className="viewer-fit-media"
+          className={fitScreen ? "viewer-fit-media viewer-fit-media--active" : "viewer-fit-media"}
           style={{
             borderRadius: 8,
-            display: "inline-block",
+            display: "block",
+            margin: "0 auto",
             pointerEvents: "none",
           }}
         />
@@ -549,7 +543,7 @@ function ProtectedViewOnlyTextViewer({ textContent, watermarkText }) {
   );
 }
 
-function ProtectedViewOnlyVideoViewer({ mediaUrl, watermarkText }) {
+function ProtectedViewOnlyVideoViewer({ mediaUrl, watermarkText, fitScreen = true }) {
   const videoRef = useRef(null);
   const handleCurtain = (shielded) => {
     if (shielded && videoRef.current && !videoRef.current.paused) {
@@ -573,7 +567,7 @@ function ProtectedViewOnlyVideoViewer({ mediaUrl, watermarkText }) {
           disablePictureInPicture
           disableRemotePlayback
           onContextMenu={(e) => e.preventDefault()}
-          className="viewer-fit-media"
+          className={fitScreen ? "viewer-fit-media viewer-fit-media--active" : "viewer-fit-media"}
           style={{
             width: "100%",
             borderRadius: 10,
@@ -872,22 +866,18 @@ export default function DocumentViewerModal({
   const [contentType, setContentType] = useState("");
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
-  const [fitScreen, setFitScreen] = useState(false);
+  const [fitScreen, setFitScreen] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
-        if (fitScreen) {
-          setFitScreen(false);
-        } else {
-          onClose?.();
-        }
+        onClose?.();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [fitScreen, onClose]);
+  }, [onClose]);
 
   useEffect(() => {
     setLivePermission(permission);
@@ -1130,8 +1120,8 @@ export default function DocumentViewerModal({
   const viewerWatermark = `${user?.email || "TrustVault Viewer"} • ${openedAtUtc} UTC`;
 
   return (
-    <div className={`modal-backdrop ${fitScreen ? "modal-backdrop--fitscreen" : ""}`} role="dialog" aria-modal="true">
-      <div className={`modal-panel modal-panel--wide ${fitScreen ? "modal-panel--fitscreen" : ""}`}>
+    <div className="modal-backdrop" role="dialog" aria-modal="true">
+      <div className="modal-panel modal-panel--wide">
         <div className="modal-header">
           <div>
             <h2 className="modal-title">{doc.title}</h2>
@@ -1177,12 +1167,12 @@ export default function DocumentViewerModal({
             )}
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className={`btn btn-sm ${fitScreen ? "btn-primary" : "btn-secondary"}`}
               onClick={() => setFitScreen((prev) => !prev)}
-              title={fitScreen ? "Exit Fit Screen" : "Fit Screen View"}
+              title={fitScreen ? "Switch to natural / wide file zoom" : "Fit file cleanly to viewer screen"}
             >
               {fitScreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              {fitScreen ? "Exit Fit" : "Fit Screen"}
+              {fitScreen ? "Fit Screen: ON" : "Fit Screen"}
             </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
               <X size={16} />
@@ -1216,6 +1206,7 @@ export default function DocumentViewerModal({
             <ProtectedViewOnlyImageViewer
               imageData={imageData}
               watermarkText={viewerWatermark}
+              fitScreen={fitScreen}
             />
           )}
 
@@ -1224,8 +1215,8 @@ export default function DocumentViewerModal({
               <img
                 src={blobUrl}
                 alt={doc.title}
-                className="viewer-fit-media"
-                style={{ borderRadius: 12 }}
+                className={fitScreen ? "viewer-fit-media viewer-fit-media--active" : "viewer-fit-media"}
+                style={{ borderRadius: 12, display: "block", margin: "0 auto" }}
                 draggable={canDownload}
               />
             </div>
@@ -1244,6 +1235,7 @@ export default function DocumentViewerModal({
             <ProtectedViewOnlyVideoViewer
               mediaUrl={blobUrl}
               watermarkText={viewerWatermark}
+              fitScreen={fitScreen}
             />
           )}
 
@@ -1253,7 +1245,7 @@ export default function DocumentViewerModal({
                 src={blobUrl}
                 controls
                 playsInline
-                className="viewer-fit-media"
+                className={fitScreen ? "viewer-fit-media viewer-fit-media--active" : "viewer-fit-media"}
                 style={{ width: "100%", borderRadius: 12, background: "#020617" }}
               />
             </div>
