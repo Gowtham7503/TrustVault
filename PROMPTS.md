@@ -712,6 +712,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Profile Actions Footer (`AppShell.jsx`, `app.css`)**: Removed the Profile menu, moved Upload Photo, Crop & Edit Photo, and Remove Photo into a bottom action row, and removed Sessions and Password from the profile dialog.
 
+### Prompt 104
+> *"remove menu in the share and link access and keep the buttons in the previous positions."*
+
+- **What we built**:
+  - **Restore Direct Buttons in Share Modal (`ShareModal.jsx`)**: Removed `<ModalActionMenu>` from the **Share & Link Access** and **Share History** dialogs in [ShareModal.jsx](frontend/src/components/ShareModal.jsx), restoring the `×` header close buttons, inline **Create Link** button, inline **Send Share** button, bottom **Link & Share History** buttons, and inline history tab switcher in their original positions.
+
 
 ### Prompt 104
 > *"remove menu button from the edit and crop overlay and add those at bottom just the cross enough"*
