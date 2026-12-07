@@ -750,6 +750,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Responsive Viewer Actions (`DocumentViewerModal.jsx`, `app.css`)**: Updated the file viewer overlay header in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) and [app.css](frontend/src/styles/app.css) so desktop (`> 760px`) renders **Download**, **Fit Screen**, **Properties**, and `×` close directly inline in the header with no action menu, while mobile (`<= 760px`) collapses those actions inside `<ModalActionMenu>`.
 
+### Prompt 108
+> *"ReferenceError: X is not defined ... check this"*
+
+- **What we built**:
+  - **Restore Missing `X` Icon Import (`DocumentViewerModal.jsx`)**: Re-added `X` to the `lucide-react` import in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) so the desktop header close button renders without throwing `ReferenceError: X is not defined`.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

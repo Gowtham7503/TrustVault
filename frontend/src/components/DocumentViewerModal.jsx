@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Download, Info, Lock, Maximize2, Minimize2, ShieldCheck, ZoomIn, ZoomOut } from "lucide-react";
+import { Download, Info, Lock, Maximize2, Minimize2, ShieldCheck, X, ZoomIn, ZoomOut } from "lucide-react";
 import { api, apiUrl, authHeaders } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import FilePropertiesModal from "./FilePropertiesModal";
