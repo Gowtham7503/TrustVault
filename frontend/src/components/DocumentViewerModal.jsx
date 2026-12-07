@@ -300,13 +300,6 @@ function ProtectedViewOnlyShell({ label, watermarkText, onCurtainChange, minimal
           Forensically watermarked for your account. Copy, print, app-switch &amp; multi-touch gestures are blocked; OS hardware screenshot buttons remain controlled by your device.
         </div>
       )}
-      {propertiesOpen && (
-        <FilePropertiesModal
-          doc={doc}
-          locationLabel={permission === "owner" ? "My Vault" : "Shared Access"}
-          onClose={() => setPropertiesOpen(false)}
-        />
-      )}
     </div>
   );
 }
