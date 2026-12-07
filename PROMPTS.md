@@ -781,6 +781,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **File Encryption & Decryption Threat Matrix (`THREATS.md`)**: Added threats **T8–T12** in [THREATS.md](THREATS.md) covering ciphertext-only storage at rest (**T8**), ECDH P-256 / PBKDF2-SHA-256 key wrapping and non-extractable key protection (**T9**), DEK isolation and URL-fragment share secrets (**T10**), AES-256-GCM + SHA-256 integrity verification (**T11**), and post-decryption MIME neutralization against stored XSS (**T12**).
 
+### Prompt 113
+> *"Loading media from 'blob:...' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'media-src' was not explicitly set... when i tried to open audio i got this"*
+
+- **What we built**:
+  - **Allow Decrypted Media Blobs in CSP (`vercel.json`, `frontend/vercel.json`, `__init__.py`)**: Added `media-src 'self' blob:;` to the Content Security Policy headers in [vercel.json](vercel.json), [frontend/vercel.json](frontend/vercel.json), and [__init__.py](backend/app/__init__.py) so `<audio>` and `<video>` previews can load decrypted `blob:` URLs.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
