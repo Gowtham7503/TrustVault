@@ -762,6 +762,13 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Alert Text Wrapping on Mobile (`app.css`)**: Added `flex-wrap: wrap`, `max-width: 100%`, `min-width: 0`, `overflow-wrap: anywhere`, and `word-break: break-word` to `.alert` and `.alert > *` in [app.css](frontend/src/styles/app.css) so long success, error, and info messages wrap cleanly inside the alert box on narrow mobile screens.
 
+### Prompt 110
+> *"remove all the unneccessary and useless files and lines of code in the entire project."*
+
+- **What we built**:
+  - **Unused Imports Cleanup (`App.jsx`, `VaultPage.jsx`)**: Removed unused `extractShareSecretFromHash` from [App.jsx](frontend/src/App.jsx) and unused `HardDrive` icon import from [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) after verifying no unused files or Python imports remained.
+  - **Dead CSS Removal (`landing.css`, `app.css`)**: Removed replaced `.folders-stage` / `.folder-card*` / `.folder-tab` / `.folder-paper*` / `.folder-glass-front` blocks from [landing.css](frontend/src/styles/landing.css) (`-120` lines) and legacy `.drive-selection-bar` / `.drive-bottom-*` / `.stats-grid` / `.upload-panel*` / `.viewer-fit-media--active` / `.viewer-pdf-wrap--fit` / `.viewer-frame` / `.app-main` / `.session-expiry` / `.profile-view-photo-actions` / unused `.fm-*` table & layout rules from [app.css](frontend/src/styles/app.css) (`-418` net lines), while preserving all active tree, grid, context-menu, and dynamic CSS classes.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

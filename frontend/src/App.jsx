@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Cloud, Lock, LogOut } from "lucide-react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import { extractShareSecretFromHash } from "./utils/e2ee";
 import AuditPage from "./pages/AuditPage";
 import AuthPage from "./pages/AuthPage";
 import LandingPage from "./pages/LandingPage";

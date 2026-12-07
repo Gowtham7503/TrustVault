@@ -16,7 +16,6 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
-  HardDrive,
   Info,
   LayoutGrid,
   List,
