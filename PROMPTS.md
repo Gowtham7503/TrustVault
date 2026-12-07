@@ -756,6 +756,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Restore Missing `X` Icon Import (`DocumentViewerModal.jsx`)**: Re-added `X` to the `lucide-react` import in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) so the desktop header close button renders without throwing `ReferenceError: X is not defined`.
 
+### Prompt 109
+> *"class alert alert-sucess or failure text going out of the box in mobile view check this out"*
+
+- **What we built**:
+  - **Alert Text Wrapping on Mobile (`app.css`)**: Added `flex-wrap: wrap`, `max-width: 100%`, `min-width: 0`, `overflow-wrap: anywhere`, and `word-break: break-word` to `.alert` and `.alert > *` in [app.css](frontend/src/styles/app.css) so long success, error, and info messages wrap cleanly inside the alert box on narrow mobile screens.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
