@@ -286,8 +286,8 @@ def copy_document(doc_id: str):
             owner_id=user.id,
             content_type=doc.mime_type or "application/octet-stream",
         )
-    except StorageQuotaExceededError as exc:
-        return jsonify({"error": str(exc)}), 413
+    except StorageQuotaExceededError:
+        return jsonify({"error": "Storage quota exceeded"}), 413
     except FileNotFoundError:
         return jsonify({"error": "Source file is unavailable in storage"}), 404
     except ValueError:
