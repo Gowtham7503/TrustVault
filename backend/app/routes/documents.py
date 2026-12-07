@@ -290,8 +290,8 @@ def copy_document(doc_id: str):
         return jsonify({"error": str(exc)}), 413
     except FileNotFoundError:
         return jsonify({"error": "Source file is unavailable in storage"}), 404
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    except ValueError:
+        return jsonify({"error": "Invalid request parameters"}), 400
 
     custom_title = (data.get("title") or "").strip()[:255]
     if custom_title:
