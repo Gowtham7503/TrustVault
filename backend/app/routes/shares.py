@@ -913,8 +913,8 @@ def _save_shared_to_vault(user: User, doc: Document, effective_perm: str, token_
             return jsonify({"error": str(exc)}), 413
         except FileNotFoundError:
             return jsonify({"error": "Stored file is unavailable"}), 404
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
+        except ValueError:
+            return jsonify({"error": "Invalid request parameters"}), 400
 
         new_doc = Document(
             owner_id=user.id,
