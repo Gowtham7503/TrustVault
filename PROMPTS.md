@@ -744,6 +744,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Crop Close Button Placement on Mobile (app.css)**: Hid the Edit & Crop title on mobile and absolutely positioned the ? control at the top right of the overlay header.
 
+### Prompt 107
+> *"use this menu option to the shared files overlay in the mobile. In pc keep this outside of the menu and remove menu."*
+
+- **What we built**:
+  - **Responsive Viewer Actions (`DocumentViewerModal.jsx`, `app.css`)**: Updated the file viewer overlay header in [DocumentViewerModal.jsx](frontend/src/components/DocumentViewerModal.jsx) and [app.css](frontend/src/styles/app.css) so desktop (`> 760px`) renders **Download**, **Fit Screen**, **Properties**, and `×` close directly inline in the header with no action menu, while mobile (`<= 760px`) collapses those actions inside `<ModalActionMenu>`.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

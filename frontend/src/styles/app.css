@@ -1767,6 +1767,28 @@
   gap: 8px;
 }
 
+.viewer-desktop-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.viewer-mobile-actions {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .viewer-desktop-actions {
+    display: none;
+  }
+
+  .viewer-mobile-actions {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
 .viewer-mobile-action {
   width: 100%;
   min-height: 44px;

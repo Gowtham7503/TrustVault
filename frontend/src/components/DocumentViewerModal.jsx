@@ -1191,14 +1191,24 @@ export default function DocumentViewerModal({
   );
   const viewerWatermark = `${user?.email || "TrustVault Viewer"} • ${openedAtUtc} UTC`;
 
-  const renderActionItems = () => {
-    const itemClass = "btn btn-secondary btn-sm viewer-mobile-action";
+  const renderActionItems = (isMenu = false) => {
+    const itemClass = isMenu
+      ? "btn btn-secondary btn-sm viewer-mobile-action"
+      : "btn btn-secondary btn-sm";
+    const downloadClass = isMenu
+      ? "btn btn-emerald btn-sm viewer-mobile-action"
+      : "btn btn-emerald btn-sm";
+    const zoomBtnClass = lightboxOpen
+      ? isMenu
+        ? "btn btn-primary btn-sm viewer-mobile-action"
+        : "btn btn-primary btn-sm"
+      : itemClass;
     return (
       <>
         {canDownload && (
           <button
             type="button"
-            className="btn btn-emerald btn-sm viewer-mobile-action"
+            className={downloadClass}
             onClick={handleDownload}
             disabled={downloading}
           >
@@ -1209,7 +1219,7 @@ export default function DocumentViewerModal({
         {!loading && !error && !isImage && (
           <button
             type="button"
-            className={lightboxOpen ? "btn btn-primary btn-sm viewer-mobile-action" : itemClass}
+            className={zoomBtnClass}
             onClick={() => (lightboxOpen ? closeLightbox() : openLightbox())}
             title="Open large zoomed overlay"
           >
@@ -1425,9 +1435,23 @@ export default function DocumentViewerModal({
             </div>
           </div>
           <div className="viewer-header-actions">
-            <ModalActionMenu label="Viewer actions" onClose={onClose}>
-              {renderActionItems()}
-            </ModalActionMenu>
+            <div className="viewer-desktop-actions">
+              {renderActionItems(false)}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onClose}
+                aria-label="Close dialog"
+                title="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="viewer-mobile-actions">
+              <ModalActionMenu label="Viewer actions" onClose={onClose}>
+                {renderActionItems(true)}
+              </ModalActionMenu>
+            </div>
           </div>
         </div>
 
