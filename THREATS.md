@@ -90,3 +90,57 @@ This document details the concrete attack vectors considered when designing **Tr
 - **Proving tests**:
   - `test_g1_stored_xss_neutralized_on_inline_view` (`backend/tests/test_security_guarantees.py`)
   - `test_filename_path_traversal_sanitized_and_failed_login_audited` (`backend/tests/test_edge_cases.py`)
+
+---
+
+## 2. File Encryption & Decryption Threat Matrix (E2EE)
+
+### T8 — Server Storage Compromise / Plaintext Exposure at Rest
+- **Attack**: An attacker with read access to the server filesystem, database backups, or object storage attempts to read uploaded user files or extract plaintext contents.
+- **How TrustVault stops it**:
+  1. Files are encrypted **in-browser** before upload via WebCrypto (`encryptFileWithUniqueDek` in `frontend/src/utils/e2ee.js`) using **AES-256-GCM** with a fresh random 256-bit Data Encryption Key (DEK) and random 96-bit IV per file.
+  2. Only the ciphertext (`encrypted.bin`, served back as `application/octet-stream`), `encryption_iv`, `plaintext_sha256`, and wrapped DEK envelope (`owner_wrapped_dek`) are sent to `POST /api/documents` and stored on disk.
+  3. E2EE uploads missing `encryption_iv` or `owner_wrapped_dek` are rejected with `400 Bad Request`.
+- **Proving tests**:
+  - `test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing` (`backend/tests/test_e2ee.py`)
+
+### T9 — Private Key Exfiltration, Weak Key Derivation, or Identity Key Theft
+- **Attack**:
+  1. A compromised server reads a user's ECDH private key from `encrypted_private_key`, or a client attempts to upload a private scalar `"d"` inside `public_key` (`PUT /api/auth/keys` or registration).
+  2. An attacker brute-forces `encrypted_private_key` or extracts an unlocked key from browser memory/IndexedDB.
+  3. Changing an account password breaks decryption of existing encrypted files.
+- **How TrustVault stops it**:
+  1. Each user generates an **ECDH P-256** keypair locally (`createUserKeyBundle`); the PKCS#8 private key is wrapped in-browser with **PBKDF2-SHA-256** (`310,000` iterations, random 16-byte salt) + **AES-256-GCM** before upload, and temporary key bytes are zeroed (`pkcs8Bytes.fill(0)`).
+  2. The backend rejects any `public_key` JWK containing a private scalar `"d"` (`400 Bad Request`), and `GET /api/auth/public-key` never exposes `encrypted_private_key`.
+  3. Unlocked private keys are imported with `extractable: false` (`unwrapPrivateKeyFromBundle`) and cached only as non-extractable `CryptoKey` handles in IndexedDB (`trustvault_e2ee`).
+  4. Password changes re-wrap the existing ECDH private key under a fresh salt and IV (`rewrapPrivateKeyForPasswordChange`) without rotating the identity keypair or invalidating existing file DEKs.
+- **Proving tests**:
+  - `test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing` (`backend/tests/test_e2ee.py`)
+
+### T10 — DEK Leakage Across Shares, Owner Key Exposure, or Share Link Secret Interception
+- **Attack**:
+  1. A shared recipient inspects `/api/documents/<id>` or `/api/shares/<token>` responses to obtain `owner_wrapped_dek` or unwrap unshared files.
+  2. Server access logs, HTTP `Referer` headers, or network proxies capture the decryption secret for a share link.
+  3. A client attempts to share an E2EE document without a recipient-wrapped DEK.
+- **How TrustVault stops it**:
+  1. Recipients receive only a share-specific `encrypted_dek` wrapped via ECDH P-256 (`wrapDekForRecipient`) or an explicit share access key (`wrapDekWithAccessKey`); `owner_wrapped_dek` is stripped from recipient `/api/documents/<id>` and `/api/shares/<token>` responses.
+  2. `POST /api/documents/<doc_id>/shares` rejects E2EE shares missing `encrypted_dek` (`400 Bad Request`).
+  3. Share-link decryption secrets (`#k=...`) remain in the URL fragment (`extractShareSecretFromHash`), which browsers never transmit to the server.
+  4. Saving a shared E2EE copy to a recipient's vault (`wrapDekForOwnerCopy`) unwraps the DEK locally and re-wraps it under the recipient's own keypair.
+- **Proving tests**:
+  - `test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing` (`backend/tests/test_e2ee.py`)
+
+### T11 — Ciphertext Tampering, Bit-Flipping, or Corrupted Decryption
+- **Attack**: An attacker or storage fault modifies ciphertext bytes, alters an IV, or truncates an encrypted file on disk so a user decrypts corrupted or attacker-controlled data.
+- **How TrustVault stops it**:
+  1. Every file uses **AES-256-GCM** authenticated encryption, which aborts decryption if ciphertext, IV, or authentication tag bytes are modified.
+  2. At encryption time, the browser records `plaintext_sha256` (`sha256Hex`); after AES-GCM decryption (`decryptFileBytes`), the client recomputes SHA-256 over the plaintext and throws an integrity error on mismatch.
+- **Proving tests**:
+  - `test_e2ee_key_bundle_ciphertext_storage_and_wrapped_dek_sharing` (`backend/tests/test_e2ee.py`)
+
+### T12 — Client-Side Stored XSS via Decrypted File Preview
+- **Attack**: An attacker uploads an encrypted `.html`, `.xhtml`, or `.svg` payload containing `<script>` tags; because the server stores opaque ciphertext (`encrypted.bin`), server-side MIME sniffing cannot inspect plaintext before local decryption.
+- **How TrustVault stops it**:
+  1. After in-browser decryption and before rendering a preview, `resolveSafeViewerMime()` (`frontend/src/utils/e2ee.js`) forces `text/html`, `application/xhtml+xml`, and `image/svg+xml` to `text/plain; charset=utf-8` so embedded scripts never execute in the client viewer.
+- **Proving tests**:
+  - `test_g1_stored_xss_neutralized_on_inline_view` (`backend/tests/test_security_guarantees.py`)

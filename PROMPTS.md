@@ -775,6 +775,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
 - **What we built**:
   - **Direct Upload Button at Modal Bottom (`VaultPage.jsx`)**: Replaced the header `<ModalActionMenu>` in the Upload File modal in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) with a direct close (`×`) button and placed the **Upload & Encrypt** submit button outside the menu at the bottom of the upload overlay using `.modal-form-actions`.
 
+### Prompt 112
+> *"add all the threads we indentified related to file encryption and decryption in the threats.md"*
+
+- **What we built**:
+  - **File Encryption & Decryption Threat Matrix (`THREATS.md`)**: Added threats **T8–T12** in [THREATS.md](THREATS.md) covering ciphertext-only storage at rest (**T8**), ECDH P-256 / PBKDF2-SHA-256 key wrapping and non-extractable key protection (**T9**), DEK isolation and URL-fragment share secrets (**T10**), AES-256-GCM + SHA-256 integrity verification (**T11**), and post-decryption MIME neutralization against stored XSS (**T12**).
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build
