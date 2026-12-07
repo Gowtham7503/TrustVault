@@ -769,6 +769,12 @@ This file records the exact prompts used to build **TrustVault**, where the AI's
   - **Unused Imports Cleanup (`App.jsx`, `VaultPage.jsx`)**: Removed unused `extractShareSecretFromHash` from [App.jsx](frontend/src/App.jsx) and unused `HardDrive` icon import from [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) after verifying no unused files or Python imports remained.
   - **Dead CSS Removal (`landing.css`, `app.css`)**: Removed replaced `.folders-stage` / `.folder-card*` / `.folder-tab` / `.folder-paper*` / `.folder-glass-front` blocks from [landing.css](frontend/src/styles/landing.css) (`-120` lines) and legacy `.drive-selection-bar` / `.drive-bottom-*` / `.stats-grid` / `.upload-panel*` / `.viewer-fit-media--active` / `.viewer-pdf-wrap--fit` / `.viewer-frame` / `.app-main` / `.session-expiry` / `.profile-view-photo-actions` / unused `.fm-*` table & layout rules from [app.css](frontend/src/styles/app.css) (`-418` net lines), while preserving all active tree, grid, context-menu, and dynamic CSS classes.
 
+### Prompt 111
+> *"when i try to upload a file, there is a menu shows the option upload and encrupt in menu keep that out and place it bottom at that overlay page"*
+
+- **What we built**:
+  - **Direct Upload Button at Modal Bottom (`VaultPage.jsx`)**: Replaced the header `<ModalActionMenu>` in the Upload File modal in [VaultPage.jsx](frontend/src/pages/VaultPage.jsx) with a direct close (`×`) button and placed the **Upload & Encrypt** submit button outside the menu at the bottom of the upload overlay using `.modal-form-actions`.
+
 ---
 
 ## Part 2 — Backend Security & Database Mistakes Caught During Build

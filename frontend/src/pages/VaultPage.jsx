@@ -1507,16 +1507,14 @@ export default function VaultPage({ trashMode = false }) {
           <div className="modal-panel" style={{ maxWidth: 480 }}>
             <div className="modal-header">
               <h2 className="modal-title">Upload File to {currentFolderName}</h2>
-              <ModalActionMenu label="Upload actions" onClose={() => setUploadModalOpen(false)}>
-                <button
-                  type="submit"
-                  form="upload-files-form"
-                  className="btn btn-primary btn-sm"
-                  disabled={uploading || selectedFiles.length === 0}
-                >
-                  <Upload size={15} /> {uploading ? "Encrypting & Uploading..." : selectedFiles.length > 1 ? `Upload ${selectedFiles.length} Files` : "Upload Private"}
-                </button>
-              </ModalActionMenu>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-label="Close upload dialog"
+                onClick={() => setUploadModalOpen(false)}
+              >
+                <X size={16} />
+              </button>
             </div>
             <form id="upload-files-form" className="modal-body" onSubmit={handleUploadSubmit}>
               <div className="form-field">
@@ -1557,6 +1555,15 @@ export default function VaultPage({ trashMode = false }) {
                     {uploadProgress}
                   </div>
                 )}
+              </div>
+              <div className="modal-form-actions">
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={uploading || selectedFiles.length === 0}
+                >
+                  <Upload size={15} /> {uploading ? "Encrypting & Uploading..." : selectedFiles.length > 1 ? `Upload ${selectedFiles.length} Files` : "Upload & Encrypt"}
+                </button>
               </div>
             </form>
           </div>
