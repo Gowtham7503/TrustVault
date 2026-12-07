@@ -909,8 +909,8 @@ def _save_shared_to_vault(user: User, doc: Document, effective_perm: str, token_
                 owner_id=user.id,
                 content_type="application/octet-stream" if doc.is_e2ee else (doc.mime_type or "application/octet-stream"),
             )
-        except StorageQuotaExceededError as exc:
-            return jsonify({"error": str(exc)}), 413
+        except StorageQuotaExceededError as _:
+            return jsonify({"error": "Storage quota exceeded"}), 413
         except FileNotFoundError:
             return jsonify({"error": "Stored file is unavailable"}), 404
         except ValueError:
